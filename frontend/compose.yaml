@@ -1,0 +1,83 @@
+name: dharti-local
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: dharti
+      POSTGRES_USER: dharti
+      POSTGRES_PASSWORD: dharti-local
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dharti -d dharti"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  migrate:
+    image: dharti-backend:local
+    pull_policy: never
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://dharti:dharti-local@postgres/dharti
+    command:
+      - sh
+      - -ec
+      - |
+        alembic upgrade head
+        python -c 'from database import get_engine; from dev_seed import seed; from models import Farmer; from sqlalchemy import select; from sqlalchemy.orm import Session; db = Session(get_engine()); seed(db) if db.scalar(select(Farmer.id).limit(1)) is None else None'
+
+  backend:
+    image: dharti-backend:local
+    build:
+      context: ../backend
+    volumes:
+      - ./docker_booking_app.py:/app/docker_booking_app.py:ro
+    command: ["uvicorn", "docker_booking_app:app", "--host", "0.0.0.0", "--port", "8000"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: postgresql+psycopg://dharti:dharti-local@postgres/dharti
+      DEMO_MODE: ${DHARTI_BACKEND_DEMO_MODE:-true}
+      FRONTEND_ORIGIN: http://127.0.0.1:${DHARTI_FRONTEND_PORT:-5175}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      SUPABASE_URL: ${SUPABASE_URL:-}
+      SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:-}
+    ports:
+      - "127.0.0.1:${DHARTI_BACKEND_PORT:-8001}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/health', timeout=2).close()"]
+      interval: 3s
+      timeout: 4s
+      retries: 20
+
+  frontend:
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM node:22-bookworm-slim
+        WORKDIR /app
+        COPY package.json package-lock.json ./
+        RUN npm ci
+        COPY index.html vite.config.js pwa-build.js ./
+        COPY public ./public
+        COPY src ./src
+        CMD ["npm", "run", "dev", "--", "--host", "0.0.0.0", "--port", "5173", "--strictPort"]
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      VITE_API_BASE_URL: http://127.0.0.1:${DHARTI_BACKEND_PORT:-8001}/api
+      VITE_USE_MOCKS: "false"
+      VITE_BACKEND_DEMO_AUTH: ${DHARTI_BACKEND_DEMO_MODE:-true}
+      VITE_SUPABASE_URL: ${SUPABASE_URL:-}
+      VITE_SUPABASE_PUBLISHABLE_KEY: ${SUPABASE_PUBLISHABLE_KEY:-}
+    ports:
+      - "127.0.0.1:${DHARTI_FRONTEND_PORT:-5175}:5173"
+
+volumes:
+  postgres_data:

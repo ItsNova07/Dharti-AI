@@ -8,7 +8,8 @@ import SearchField, { matchesSearch, NoMatches } from '../../components/SearchFi
 import StatusBadge from '../../components/StatusBadge.jsx'
 import { Detail, EmptyState, ErrorState, PageHeader, Panel, SegmentedControl, Skeleton } from '../../components/ui.jsx'
 import { useResource } from '../../hooks/useResource.js'
-import { api } from '../../services/api.js'
+import InvoiceForm from './InvoiceForm.jsx'
+import { api, USE_MOCKS } from '../../services/api.js'
 import { BOOKING_STATUS, serviceLabel } from '../../services/catalog.js'
 import { formatAcres, formatDate, formatDateTime, formatMinutes, formatRelative, formatTime } from '../../services/format.js'
 
@@ -233,7 +234,7 @@ export default function JobsPage() {
         title={open ? open.farmer_name : ''}
         subtitle={open ? `${open.job_id}, ${open.village}` : ''}
       >
-        {open ? <JobDetail job={open} /> : null}
+        {open ? <><JobDetail job={open} />{!USE_MOCKS && open.status === 'COMPLETED' && <InvoiceForm job={open} />}</> : null}
       </Drawer>
     </>
   )
