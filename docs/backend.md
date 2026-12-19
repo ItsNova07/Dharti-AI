@@ -32,7 +32,11 @@ set raw_app_meta_data = raw_app_meta_data || '{"role": "staff"}'
 where email = 'PERSON@EXAMPLE.COM';
 ```
 
-For an operator, the owner then links the login to an operator record with `PUT /api/operators/{id}/login`, using the user's ID from Supabase.
+Once one owner exists, they can invite everyone else through `POST /api/staff` and `POST /api/operators/{id}/invite`. This needs `SUPABASE_SERVICE_ROLE_KEY` in `.env`, and a real sign-in: the demo owner is refused, because in demo mode anyone can claim that role. Supabase sends the emails. Its built-in sender is limited to your project's team and a few emails an hour, so set up custom SMTP for other people. The link opens the Site URL set in Supabase, where the website must let the person choose a password.
+
+A blocked staff login cannot sign in again, but a session that is already open can last until its token expires, an hour by default.
+
+For an operator whose account already exists, the owner links the login to an operator record with `PUT /api/operators/{id}/login`, using the user's ID from Supabase.
 
 They must sign in again after a role change. The Supabase project must use asymmetric JWT signing keys (ES256 or RS256), not the legacy shared secret.
 
