@@ -19,7 +19,7 @@ Every error has the same shape:
 | Status | Meaning | What the client should do |
 | --- | --- | --- |
 | 401 | Not signed in | Show sign-in |
-| 403 | Role not allowed | Ask a manager or the owner |
+| 403 | Role not allowed | Ask the owner |
 | 409 | Something changed | Refresh, then try again |
 | 422 | Input problem | Highlight `fields` |
 
@@ -33,24 +33,29 @@ Every error has the same shape:
 | `GET /sms?phone=` | Office | Simulated messages only |
 | `GET /farmers`, `POST /farmers`, `POST /farmers/{id}/fields` | Office | A phone can match several farmers |
 | `GET /machines`, `/attachments`, `/operators` | Office | |
+| `GET /me` | Any role | Role, and the linked operator if there is one |
+| `PUT /operators/{id}/login` | Owner | `{"user_id": "<Supabase user ID>"}`. Null removes the link |
 | `POST /ai/voice-booking` | Office | Multipart `audio` |
 | `POST /ai/text-booking` | Office | `{"text": "..."}` |
 | `POST /bookings`, `GET /bookings?status=`, `GET /bookings/{id}` | Office | |
+| `PATCH /bookings/{id}` | Office | Save changes to a draft. Null clears a detail |
 | `GET /bookings/{id}/events` | Office | Who did what, and why |
 | `POST /bookings/{id}/verify` | Office | Send only corrected or confirmed fields |
 | `POST /bookings/{id}/cancel` | Office | Needs `reason`. Frees the slot |
 | `POST /scheduling/generate` | Office | `{"day": "2027-01-07"}` |
 | `POST /scheduling/recover` | Office | Same, only for `RESCHEDULE_REQUIRED` |
-| `POST /schedules/confirm` | Manager | Send a proposal back as received |
+| `POST /schedules/confirm` | Office | Send a proposal back as received |
 | `GET /schedules?day=` | Office | |
-| `POST /jobs/{id}/invoice` | Office | Reductions need a manager |
-| `GET /invoices/{id}`, `POST /payments` | Office | |
+| `POST /jobs/{id}/invoice` | Office | Discounts above the limit need the owner |
+| `GET /prices` | Anyone | Fixed price list, with Hindi names |
+| `GET /jobs` | Office | Confirmed slots, with the operator's readings once they arrive |
+| `GET /invoices`, `GET /invoices/{id}`, `POST /payments` | Office | `savings_message` is null without a discount |
 | `GET /khata?village=`, `GET /khata/{farmer_id}` | Office | Dues, and one farmer's ledger |
-| `GET /reports/dashboard?period=&day=` | Manager | `day`, `week` or `season` |
-| `GET /payroll?first_day=&last_day=` | Manager | |
+| `GET /reports/dashboard?period=&day=` | Office | `day`, `week` or `season` |
+| `GET /payroll?first_day=&last_day=` | Office | |
 | `/member3/*` | Office | Member 3's routes as written |
 
-"Office" is staff, manager or owner. "Manager" is manager or owner.
+"Office" is staff or owner.
 
 ## Member 1: admin pages
 
@@ -58,12 +63,19 @@ Every error has the same shape:
 2. Post `draft` unchanged to `/bookings`. It returns the ID.
 3. Highlight `missing_fields`. These are empty **or doubtful**. To clear one, include it in the verify request, even if its value is right.
 4. Show `proposals` and `deferred` from `/scheduling/generate`. Confirm proposals from the top down.
-5. On `PRIORITY_REASON_REQUIRED`, ask the manager why they are skipping the queue and resend with `priority_reason`.
+5. On `PRIORITY_REASON_REQUIRED`, ask staff why they are skipping the queue and resend with `priority_reason`.
 6. On `EXCLUSION_DECISION_REQUIRED`, ask how many stuck minutes to exclude and resend with `approved_excluded_minutes`.
+7. On `AREA_NOT_RECORDED`, the operator must record the area worked before billing.
+
+Verifying a booking sends an SMS with the queue number and an **estimated** price. The number is the place among waiting requests for the same kind of machine, so it can differ from `queue_position` in a day's plan.
 
 ## Member 3: AI and scheduling
 
-`backend/member3.py` is an unmodified copy of the root `member3.py`. Copy it again after changing it. The backend depends on:
+`backend/member3.py` is a copy of `member3/backend/member3.py` on `main` with one fix in `draft()`: it keeps a date that the AI returns with a time, and tells the AI what कल and परसों mean. Keep that fix when copying a newer version. The root `member3.py` is an older version. Office sign-in protects its routes here, so `MEMBER3_KEY` is not needed.
+
+Do not use `/member3/records`, `/report` or `/ask` for real totals. They keep a separate job log, so they can disagree with `/payments` and `/reports/dashboard`.
+
+The backend depends on:
 
 - `voice`, `draft`, `Message` and the keys `booking` and `transcript`
 - `Plan`, `Machine`, `Job`, `schedule` and the keys `solver`, `scheduled` and `deferred`
@@ -84,8 +96,8 @@ With `DEMO_MODE=true` planning uses estimated distances and no weather. Otherwis
 Add your routers in `main.py`. Tables are ready in `models/`.
 
 - **Today's jobs:** read active `Reservation` rows for the operator.
-- **Link sign-in to an operator:** there is no link yet between a signed-in user and an `Operator` row. We need to agree on one.
-- **Sync:** write one `JobRecord` per booking with a unique `client_event_id`. Move the booking from `SCHEDULED` to `IN_PROGRESS`, then `AWAITING_CONFIRMATION`.
+- **Signed-in operator:** add `operator: CurrentOperator` (from `auth`) to a route to get the operator's own row. It refuses other roles, unlinked logins and inactive operators. In demo mode this is `OP1`, or send `X-Demo-Operator: OP2`.
+- **Sync:** write one `JobRecord` per booking with a unique `client_event_id`. Send `area_acres`, the area actually worked: seed drill and harvester jobs cannot be billed without it. Move the booking from `SCHEDULED` to `IN_PROGRESS`, then `AWAITING_CONFIRMATION`.
 - **Confirm:** set the booking to `COMPLETED`. Billing refuses anything else.
 - **Breakdown:** set the machine to `BREAKDOWN` and its unfinished `SCHEDULED` bookings to `RESCHEDULE_REQUIRED`. Leave their reservations alone. Confirming a replacement releases the old slot.
 - Lock the booking first with `services.bookings.lock_booking`, and record changes with `log_event`.

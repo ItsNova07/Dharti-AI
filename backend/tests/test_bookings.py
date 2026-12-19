@@ -52,6 +52,35 @@ def test_doubtful_field_blocks_verification_until_staff_confirm_it(staff):
     assert error(staff.post(url, json={})) == (409, "ALREADY_VERIFIED")
 
 
+def test_verified_farmer_gets_queue_number_and_price(staff, queued):
+    def latest_sms():
+        return staff.get("/api/sms").json()[0]["body"]
+
+    first = queued()
+    assert first in latest_sms() and "कतार नंबर: 1।" in latest_sms()
+    # 5 acres at 45 minutes an acre is 3.75 hours at ₹1,000.
+    assert "5.00 एकड़" in latest_sms() and "₹3,750.00" in latest_sms()
+    queued(service="SEED_DRILL")  # Needs a tractor too, so it waits behind.
+    assert "कतार नंबर: 2।" in latest_sms() and "₹4,500.00" in latest_sms()
+    queued(service="HARVESTER")  # A different machine has its own queue.
+    assert "कतार नंबर: 1।" in latest_sms() and "₹10,000.00" in latest_sms()
+
+
+def test_draft_can_be_edited_until_verified(staff):
+    doubtful = DRAFT | {"missing_fields": ["village"]}
+    booking = staff.post("/api/bookings", json=doubtful).json()
+    url = f"/api/bookings/{booking['id']}"
+    edited = staff.patch(url, json={"area_acres": 3, "service": None}).json()
+    assert (edited["area_acres"], edited["status"]) == (3, "PENDING_VERIFICATION")
+    assert edited["missing_fields"] == ["village", "service"]
+    wrong_field = staff.patch(url, json={"field_id": "FL002"})
+    assert error(wrong_field) == (422, "UNKNOWN_FIELD")
+    fixed = {"village": "Rampur", "service": "HARVESTER"}
+    assert staff.patch(url, json=fixed).json()["missing_fields"] == []
+    assert staff.post(f"{url}/verify", json={}).status_code == 200
+    assert error(staff.patch(url, json=fixed)) == (409, "ALREADY_VERIFIED")
+
+
 def test_bad_drafts_are_refused(staff):
     def post(**changes):
         return staff.post("/api/bookings", json=DRAFT | changes)
@@ -66,10 +95,16 @@ def test_bad_drafts_are_refused(staff):
     assert error(post(acres=5)) == (422, "INVALID_REQUEST")
 
 
-def test_access(anonymous, staff):
+def test_member3_routes_need_sign_in_but_no_extra_key(anonymous, operator, staff):
+    assert error(anonymous.get("/api/member3/demo")) == (401, "NOT_SIGNED_IN")
+    assert error(operator.get("/api/member3/demo")) == (403, "FORBIDDEN")
+    assert staff.get("/api/member3/demo").status_code == 200
+
+
+def test_access(anonymous, operator):
     assert error(anonymous.get("/api/bookings")) == (401, "NOT_SIGNED_IN")
     assert error(anonymous.post("/api/member3/fuel", json={})) == (401, "NOT_SIGNED_IN")
-    assert error(staff.get("/api/reports/dashboard")) == (403, "FORBIDDEN")
+    assert error(operator.get("/api/reports/dashboard")) == (403, "FORBIDDEN")
 
 
 @pytest.fixture
@@ -159,6 +194,14 @@ def test_hindi_village_name_suggests_the_only_field(staff):
     draft = speak(staff, village="रामपुर").json()["draft"]
     assert (draft["field_id"], draft["village"]) == ("FL001", "Rampur")
     assert draft["missing_fields"] == ["requested_start", "field_id", "village"]
+
+
+def test_voice_date_survives_an_added_time(staff):
+    draft = speak(staff, service_date="2027-01-07T09:00:00").json()["draft"]
+    assert draft["requested_start"] == DRAFT["requested_start"]
+    for unusable in ("2020-01-01T09:00:00", "kal"):
+        draft = speak(staff, service_date=unusable).json()["draft"]
+        assert draft["requested_start"] is None
 
 
 def test_voice_draft_never_guesses(staff, db):

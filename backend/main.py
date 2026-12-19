@@ -35,12 +35,14 @@ def health(db: Db):
 for module in (bookings, callbacks, farmers, machines, schedules, billing, reports):
     api.include_router(module.router)
 
-# Member 3's own routes have no sign-in, so it is added here.
+# Member 3's own routes have no user sign-in, so it is added here.
 api.include_router(
     member3.router,
     tags=["member3"],
-    dependencies=[Depends(require_role("owner", "manager", "staff"))],
+    dependencies=[Depends(require_role("owner", "staff"))],
 )
+# Sign-in replaces the shared key that member3.py asks for when it runs alone.
+app.dependency_overrides[member3.authorize] = lambda: None
 
 # Member 4: import field_jobs, diesel, maintenance and tools, then add them to the
 # loop above.

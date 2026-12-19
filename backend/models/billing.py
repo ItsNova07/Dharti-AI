@@ -40,6 +40,7 @@ class JobRecord(Base):
     __table_args__ = (
         CheckConstraint("meter_end > meter_start", "meter_order"),
         CheckConstraint("stuck_minutes >= 0", "stuck_not_negative"),
+        CheckConstraint("area_acres > 0", "area_positive"),
     )
 
     booking_id: Mapped[str] = mapped_column(ForeignKey("bookings.id"), primary_key=True)
@@ -48,6 +49,8 @@ class JobRecord(Base):
     meter_start: Mapped[Decimal] = mapped_column(Numeric(10, 2))
     meter_end: Mapped[Decimal] = mapped_column(Numeric(10, 2))
     stuck_minutes: Mapped[int] = mapped_column(default=0)
+    # The area actually worked. Work charged by the acre cannot be billed without it.
+    area_acres: Mapped[Decimal | None] = mapped_column(Numeric(8, 2))
     finished_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 

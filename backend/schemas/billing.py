@@ -3,10 +3,17 @@ from typing import Literal
 
 from pydantic import Field
 
-from models.enums import BillingUnit, PaymentMethod
+from models.enums import BillingUnit, BookingStatus, PaymentMethod, Service
 from schemas.common import EventId, In, IstTime, Number, Out, Text
 
 PaymentStatus = Literal["UNPAID", "PARTIAL", "PAID"]
+
+
+class PriceOut(Out):
+    service: Service
+    name_hi: str
+    unit: BillingUnit
+    rate_paise: int
 
 
 class InvoiceIn(In):
@@ -43,6 +50,8 @@ class InvoiceOut(Out):
     gross_paise: int
     discount_paise: int
     discount_reason: str | None
+    # "You saved ₹400.00", or null without a discount.
+    savings_message: str | None
     total_paise: int
     paid_paise: int
     outstanding_paise: int
@@ -50,6 +59,30 @@ class InvoiceOut(Out):
     issued_by: str
     issued_at: IstTime
     payments: list[PaymentOut]
+
+
+class JobOut(Out):
+    """A scheduled booking, with the operator's readings once they arrive."""
+
+    job_id: str
+    farmer_id: str
+    village: str
+    service: Service
+    booked_acres: Number
+    status: BookingStatus
+    machine_id: str
+    attachment_id: str | None
+    operator_id: str
+    starts_at: IstTime
+    ends_at: IstTime
+    scheduled_at: IstTime
+    meter_start: Number | None = None
+    meter_end: Number | None = None
+    stuck_minutes: int = 0
+    # Null until the job is billed.
+    excluded_minutes: int | None = None
+    worked_acres: Number | None = None
+    finished_at: IstTime | None = None
 
 
 class PaymentResult(Out):

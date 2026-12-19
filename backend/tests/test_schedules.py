@@ -4,7 +4,7 @@ from datetime import datetime
 from sqlalchemy import select
 
 from clock import IST
-from models import Booking, Field, Machine, MaintenanceWindow, Operator
+from models import Booking, Field, JobRecord, Machine, MaintenanceWindow, Operator
 from models.enums import BookingStatus, ResourceStatus
 from tests.test_bookings import error
 
@@ -27,7 +27,7 @@ def confirm(client, proposal, **changes):
     return client.post("/api/schedules/confirm", json=proposal | changes)
 
 
-def test_propose_then_confirm(staff, manager, queued):
+def test_propose_then_confirm(staff, operator, queued):
     booking_id = queued()
     result = generate(staff)
     assert result["solver"] == "CP-SAT"
@@ -38,34 +38,59 @@ def test_propose_then_confirm(staff, manager, queued):
     assert proposal["ends_at"] == "2027-01-07T12:45:00+05:30"
     assert proposal["travel_minutes"] > 0
 
-    assert error(confirm(staff, proposal)) == (403, "FORBIDDEN")
-    reserved = confirm(manager, proposal)
+    assert error(confirm(operator, proposal)) == (403, "FORBIDDEN")
+    reserved = confirm(staff, proposal)
     assert reserved.status_code == 201, reserved.text
     assert reserved.json()["blocked_from"] < proposal["starts_at"]
-    assert error(confirm(manager, proposal)) == (409, "SCHEDULE_CONFLICT")
+    assert error(confirm(staff, proposal)) == (409, "SCHEDULE_CONFLICT")
 
     assert staff.get(f"/api/bookings/{booking_id}").json()["status"] == "SCHEDULED"
-    [sms] = staff.get("/api/sms", params={"phone": "9000000001"}).json()
+    [sms, _] = staff.get("/api/sms", params={"phone": "9000000001"}).json()
     assert "Tractor" in sms["body"] and "09:00" in sms["body"]
     assert len(staff.get("/api/schedules", params={"day": DAY}).json()) == 1
 
 
-def test_second_booking_for_same_tractor_and_time_is_refused(staff, manager, queued):
+def test_job_list_shows_slots_then_readings(staff, operator, queued, db):
+    booking_id = queued()
+    assert staff.get("/api/jobs").json() == []
+    proposal = generate(staff)["proposals"][0]
+    confirm(staff, proposal)
+    [job] = staff.get("/api/jobs").json()
+    assert (job["job_id"], job["status"]) == (booking_id, "SCHEDULED")
+    assert (job["starts_at"], job["meter_end"]) == (proposal["starts_at"], None)
+    db.add(
+        JobRecord(
+            booking_id=booking_id,
+            client_event_id="job-0001",
+            operator_id="OP1",
+            meter_start=812,
+            meter_end=816,
+            area_acres=4.5,
+            finished_at=datetime(2027, 1, 7, 13, tzinfo=IST),
+        )
+    )
+    db.commit()
+    [job] = staff.get("/api/jobs").json()
+    assert (job["meter_end"], job["worked_acres"]) == (816, 4.5)
+    assert error(operator.get("/api/jobs")) == (403, "FORBIDDEN")
+
+
+def test_second_booking_for_same_tractor_and_time_is_refused(staff, queued):
     first, second = queued(), queued(**SUNITA)
     proposal = generate(staff)["proposals"][0]
     assert proposal["booking_id"] == first
-    assert confirm(manager, proposal).status_code == 201
+    assert confirm(staff, proposal).status_code == 201
 
-    clash = confirm(manager, proposal, booking_id=second)
+    clash = confirm(staff, proposal, booking_id=second)
     assert error(clash) == (409, "SCHEDULE_CONFLICT")
     # Each resource is protected separately, not only the tractor.
     other = "T2" if proposal["machine_id"] == "T1" else "T1"
-    clash = confirm(manager, proposal, booking_id=second, machine_id=other)
+    clash = confirm(staff, proposal, booking_id=second, machine_id=other)
     assert clash.json()["error"]["fields"] == ["attachment_id"]
     assert staff.get(f"/api/bookings/{second}").json()["status"] == "QUEUED"
 
 
-def test_simultaneous_confirmations_reserve_once(staff, manager, queued):
+def test_simultaneous_confirmations_reserve_once(staff, queued):
     queued(), queued(**SUNITA)
     ids = [b["id"] for b in staff.get("/api/bookings").json()]
     proposal = generate(staff)["proposals"][0]
@@ -73,7 +98,7 @@ def test_simultaneous_confirmations_reserve_once(staff, manager, queued):
         codes = list(
             pool.map(
                 lambda b: confirm(
-                    manager, proposal, booking_id=b, priority_reason="race"
+                    staff, proposal, booking_id=b, priority_reason="race"
                 ).status_code,
                 ids,
             )
@@ -81,56 +106,56 @@ def test_simultaneous_confirmations_reserve_once(staff, manager, queued):
     assert sorted(codes) == [201, 409]
 
 
-def test_one_rotavator_serves_both_farmers_in_turn(staff, manager, queued):
+def test_one_rotavator_serves_both_farmers_in_turn(staff, queued):
     queued(), queued(**SUNITA)
     proposals = generate(staff)["proposals"]
     assert [p["queue_position"] for p in proposals] == [1, 2]
     assert {p["attachment_id"] for p in proposals} == {"A1"}
     for proposal in proposals:
-        assert confirm(manager, proposal).status_code == 201
+        assert confirm(staff, proposal).status_code == 201
 
 
-def test_second_round_uses_what_is_left(staff, manager, queued):
+def test_second_round_uses_what_is_left(staff, queued):
     queued()
-    confirm(manager, generate(staff)["proposals"][0])
+    confirm(staff, generate(staff)["proposals"][0])
     later = queued(**SUNITA)
     [proposal] = generate(staff)["proposals"]
     assert proposal["booking_id"] == later
     assert proposal["starts_at"] >= "2027-01-07T12:45:00+05:30"
-    assert confirm(manager, proposal).status_code == 201
+    assert confirm(staff, proposal).status_code == 201
 
 
-def test_different_services_run_side_by_side(staff, manager, queued):
+def test_different_services_run_side_by_side(staff, queued):
     queued(), queued(**SUNITA, service="SEED_DRILL")
     proposals = generate(staff)["proposals"]
     assert {p["attachment_id"] for p in proposals} == {"A1", "A2"}
     assert len({p["machine_id"] for p in proposals}) == 2
     assert len({p["operator_id"] for p in proposals}) == 2
     for proposal in proposals:
-        assert confirm(manager, proposal).status_code == 201
+        assert confirm(staff, proposal).status_code == 201
 
 
-def test_skipping_the_queue_needs_a_logged_reason(staff, manager, queued):
+def test_skipping_the_queue_needs_a_logged_reason(staff, queued):
     first, second = queued(), queued(**SUNITA)
     proposals = {p["booking_id"]: p for p in generate(staff)["proposals"]}
-    refused = confirm(manager, proposals[second])
+    refused = confirm(staff, proposals[second])
     assert error(refused) == (422, "PRIORITY_REASON_REQUIRED")
     assert first in refused.json()["error"]["message"]
 
     reason = "Sowing deadline on 8 January"
-    accepted = confirm(manager, proposals[second], priority_reason=reason)
+    accepted = confirm(staff, proposals[second], priority_reason=reason)
     assert accepted.status_code == 201
     event = staff.get(f"/api/bookings/{second}/events").json()[-1]
-    assert (event["reason"], event["actor"]) == (reason, "demo-manager")
+    assert (event["reason"], event["actor"]) == (reason, "demo-staff")
     assert event["details"]["skipped_requests"] == [first]
 
 
-def test_confirm_rechecks_the_real_world(manager, staff, queued, db):
+def test_confirm_rechecks_the_real_world(staff, queued, db):
     queued()
     proposal = generate(staff)["proposals"][0]
 
     def refused(**changes):
-        return error(confirm(manager, proposal, **changes))
+        return error(confirm(staff, proposal, **changes))
 
     conflict = (409, "SCHEDULE_CONFLICT")
     assert refused(machine_id="H1") == (422, "WRONG_MACHINE")
@@ -155,7 +180,7 @@ def test_confirm_rechecks_the_real_world(manager, staff, queued, db):
     assert refused() == conflict
 
 
-def test_planner_avoids_maintenance_and_shift_ends(staff, manager, queued, db):
+def test_planner_avoids_maintenance_and_shift_ends(staff, queued, db):
     queued()
     for machine in ("T1", "T2"):
         db.add(
@@ -170,7 +195,7 @@ def test_planner_avoids_maintenance_and_shift_ends(staff, manager, queued, db):
     db.commit()
     [proposal] = generate(staff)["proposals"]
     assert proposal["starts_at"] > "2027-01-07T11:00:00+05:30"
-    assert confirm(manager, proposal).status_code == 201
+    assert confirm(staff, proposal).status_code == 201
 
 
 def test_unplannable_bookings_are_explained(staff, queued, db):
@@ -189,11 +214,11 @@ def test_unplannable_bookings_are_explained(staff, queued, db):
     assert result["proposals"] == [] and len(result["deferred"]) == 1
 
 
-def test_breakdown_moves_only_displaced_jobs(staff, manager, queued, db):
+def test_breakdown_moves_only_displaced_jobs(staff, queued, db):
     first, second = queued(), queued(**SUNITA)
     proposals = generate(staff)["proposals"]
     for proposal in proposals:
-        assert confirm(manager, proposal).status_code == 201
+        assert confirm(staff, proposal).status_code == 201
     broken = proposals[1]["machine_id"]
 
     # Member 4's breakdown endpoint will do this.
@@ -205,19 +230,19 @@ def test_breakdown_moves_only_displaced_jobs(staff, manager, queued, db):
     [replacement] = generate(staff, "recover")["proposals"]
     assert replacement["booking_id"] == second
     assert replacement["machine_id"] != broken
-    assert confirm(manager, replacement).status_code == 201
+    assert confirm(staff, replacement).status_code == 201
     events = staff.get(f"/api/bookings/{second}/events").json()
     assert events[-1]["action"] == "RESCHEDULED"
     assert len(staff.get("/api/schedules", params={"day": DAY}).json()) == 2
 
 
-def test_cancelling_frees_the_slot(staff, manager, queued):
+def test_cancelling_frees_the_slot(staff, queued):
     first, second = queued(), queued(**SUNITA)
     proposal = generate(staff)["proposals"][0]
-    confirm(manager, proposal)
+    confirm(staff, proposal)
     cancelled = staff.post(f"/api/bookings/{first}/cancel", json={"reason": "Rain"})
     assert cancelled.json()["status"] == "CANCELLED"
-    assert confirm(manager, proposal, booking_id=second).status_code == 201
+    assert confirm(staff, proposal, booking_id=second).status_code == 201
 
 
 def test_past_day_is_refused(staff):
