@@ -83,6 +83,8 @@ class Operator(Base):
     shift_end: Mapped[time]
     active: Mapped[bool] = mapped_column(default=True)
     hourly_wage_paise: Mapped[int | None]
+    # The Supabase user who signs in as this operator.
+    user_id: Mapped[str | None] = mapped_column(unique=True)
 
 
 class MaintenanceWindow(Base):

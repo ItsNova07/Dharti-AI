@@ -32,7 +32,9 @@ set raw_app_meta_data = raw_app_meta_data || '{"role": "staff"}'
 where email = 'PERSON@EXAMPLE.COM';
 ```
 
-They must sign in again afterwards. The Supabase project must use asymmetric JWT signing keys (ES256 or RS256), not the legacy shared secret.
+For an operator, the owner then links the login to an operator record with `PUT /api/operators/{id}/login`, using the user's ID from Supabase.
+
+They must sign in again after a role change. The Supabase project must use asymmetric JWT signing keys (ES256 or RS256), not the legacy shared secret.
 
 ## Tests
 
