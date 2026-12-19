@@ -38,6 +38,7 @@ Every error has the same shape:
 | `POST /ai/voice-booking` | Office | Multipart `audio` |
 | `POST /ai/text-booking` | Office | `{"text": "..."}` |
 | `POST /bookings`, `GET /bookings?status=`, `GET /bookings/{id}` | Office | |
+| `PATCH /bookings/{id}` | Office | Save changes to a draft. Null clears a detail |
 | `GET /bookings/{id}/events` | Office | Who did what, and why |
 | `POST /bookings/{id}/verify` | Office | Send only corrected or confirmed fields |
 | `POST /bookings/{id}/cancel` | Office | Needs `reason`. Frees the slot |
@@ -47,7 +48,8 @@ Every error has the same shape:
 | `GET /schedules?day=` | Office | |
 | `POST /jobs/{id}/invoice` | Office | Discounts above the limit need the owner |
 | `GET /prices` | Anyone | Fixed price list, with Hindi names |
-| `GET /invoices/{id}`, `POST /payments` | Office | `savings_message` is null without a discount |
+| `GET /jobs` | Office | Confirmed slots, with the operator's readings once they arrive |
+| `GET /invoices`, `GET /invoices/{id}`, `POST /payments` | Office | `savings_message` is null without a discount |
 | `GET /khata?village=`, `GET /khata/{farmer_id}` | Office | Dues, and one farmer's ledger |
 | `GET /reports/dashboard?period=&day=` | Office | `day`, `week` or `season` |
 | `GET /payroll?first_day=&last_day=` | Office | |
@@ -69,7 +71,11 @@ Verifying a booking sends an SMS with the queue number and an **estimated** pric
 
 ## Member 3: AI and scheduling
 
-`backend/member3.py` is an unmodified copy of the root `member3.py`. Copy it again after changing it. The backend depends on:
+`backend/member3.py` is an unmodified copy of `member3/backend/member3.py` on `main`. Copy it again after changing it. The root `member3.py` is an older version. Office sign-in protects its routes here, so `MEMBER3_KEY` is not needed.
+
+Do not use `/member3/records`, `/report` or `/ask` for real totals. They keep a separate job log, so they can disagree with `/payments` and `/reports/dashboard`.
+
+The backend depends on:
 
 - `voice`, `draft`, `Message` and the keys `booking` and `transcript`
 - `Plan`, `Machine`, `Job`, `schedule` and the keys `solver`, `scheduled` and `deferred`

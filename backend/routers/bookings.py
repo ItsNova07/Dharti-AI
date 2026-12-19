@@ -14,6 +14,7 @@ from schemas.bookings import (
     BookingEventOut,
     BookingOut,
     CancelBooking,
+    EditBooking,
     TextBooking,
     VerifyBooking,
     VoiceDraftOut,
@@ -86,6 +87,38 @@ def booking_history(booking_id: str, db: Db, _: OfficeUser) -> list[BookingEvent
         .order_by(BookingEvent.id)
     )
     return [BookingEventOut.model_validate(e) for e in rows]
+
+
+@router.patch("/bookings/{booking_id}")
+def edit_booking(
+    booking_id: str, body: EditBooking, db: Db, user: OfficeUser
+) -> BookingOut:
+    """Save changes to a draft without verifying it."""
+    booking = lock_booking(db, booking_id)
+    if booking.status != BookingStatus.PENDING_VERIFICATION:
+        raise ApiError(
+            409, "ALREADY_VERIFIED", f"Booking is {booking.status}, not a draft"
+        )
+    changes = body.model_dump(exclude_unset=True)
+    details = {name: getattr(booking, name) for name in DETAIL_FIELDS} | changes
+    check_references(db, details["farmer_id"], details["field_id"])
+    for name, value in changes.items():
+        setattr(booking, name, value)
+    booking.missing_fields = [
+        name
+        for name in DETAIL_FIELDS
+        if details[name] is None
+        or (name in booking.missing_fields and name not in changes)
+    ]
+    log_event(
+        db,
+        booking,
+        "EDITED",
+        user,
+        details={"changes": body.model_dump(mode="json", exclude_unset=True)},
+    )
+    db.commit()
+    return BookingOut.model_validate(booking)
 
 
 @router.post("/bookings/{booking_id}/verify")

@@ -9,12 +9,13 @@ from auth import OfficeUser, User
 from config import Settings, get_settings
 from database import Db
 from errors import ApiError
-from models import Farmer, Invoice, JobRecord, Payment
-from models.enums import BillingUnit, BookingStatus
+from models import Booking, Farmer, Invoice, JobRecord, Payment, Reservation
+from models.enums import BillingUnit, BookingStatus, ReservationStatus
 from schemas.billing import (
     DueOut,
     InvoiceIn,
     InvoiceOut,
+    JobOut,
     KhataEntry,
     KhataOut,
     PaymentIn,
@@ -163,6 +164,59 @@ def issue_invoice(
     queue_sms(db, booking, message)
     db.commit()
     return describe_invoice(db, invoice)
+
+
+@router.get("/jobs")
+def list_jobs(db: Db, _: OfficeUser) -> list[JobOut]:
+    """Every booking with a confirmed slot, latest slot first."""
+    rows = db.execute(
+        select(Booking, Reservation, JobRecord, Invoice.excluded_minutes)
+        .join(Reservation, Reservation.booking_id == Booking.id)
+        .outerjoin(JobRecord, JobRecord.booking_id == Booking.id)
+        .outerjoin(Invoice, Invoice.booking_id == Booking.id)
+        .where(
+            Reservation.status == ReservationStatus.ACTIVE,
+            Booking.status != BookingStatus.RESCHEDULE_REQUIRED,
+        )
+        .order_by(Reservation.starts_at.desc(), Booking.id)
+    )
+    jobs = []
+    for booking, slot, record, excluded in rows:
+        readings = {}
+        if record:
+            readings = {
+                "meter_start": record.meter_start,
+                "meter_end": record.meter_end,
+                "stuck_minutes": record.stuck_minutes,
+                "worked_acres": record.area_acres,
+                "finished_at": record.finished_at,
+            }
+        jobs.append(
+            JobOut(
+                job_id=booking.id,
+                farmer_id=booking.farmer_id,
+                village=booking.village,
+                service=booking.service,
+                booked_acres=booking.area_acres,
+                status=booking.status,
+                machine_id=slot.machine_id,
+                attachment_id=slot.attachment_id,
+                operator_id=slot.operator_id,
+                starts_at=slot.starts_at,
+                ends_at=slot.ends_at,
+                scheduled_at=slot.created_at,
+                excluded_minutes=excluded,
+                **readings,
+            )
+        )
+    return jobs
+
+
+@router.get("/invoices")
+def list_invoices(db: Db, _: OfficeUser) -> list[InvoiceOut]:
+    """Newest first."""
+    rows = db.scalars(select(Invoice).order_by(Invoice.issued_at.desc(), Invoice.id))
+    return [describe_invoice(db, invoice) for invoice in rows.all()]
 
 
 @router.get("/invoices/{invoice_id}")
