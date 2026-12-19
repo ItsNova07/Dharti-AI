@@ -50,7 +50,9 @@ def dashboard(
     jobs, acres, hours = db.execute(
         select(
             func.count(JobRecord.booking_id),
-            func.coalesce(func.sum(Booking.area_acres), 0),
+            func.coalesce(
+                func.sum(func.coalesce(JobRecord.area_acres, Booking.area_acres)), 0
+            ),
             func.coalesce(func.sum(JobRecord.meter_end - JobRecord.meter_start), 0),
         )
         .join(Booking, Booking.id == JobRecord.booking_id)

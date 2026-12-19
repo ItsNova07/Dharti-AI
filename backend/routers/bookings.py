@@ -18,7 +18,14 @@ from schemas.bookings import (
     VerifyBooking,
     VoiceDraftOut,
 )
-from services.bookings import check_references, lock_booking, log_event
+from services.billing import SERVICE_NAMES_HI, estimate_paise, rupees
+from services.bookings import (
+    check_references,
+    lock_booking,
+    log_event,
+    queue_number,
+    queue_sms,
+)
 from services.drafts import to_booking_draft
 
 router = APIRouter(tags=["bookings"])
@@ -118,6 +125,14 @@ def verify_booking(
         "VERIFIED",
         user,
         details={"corrections": body.model_dump(mode="json", exclude_unset=True)},
+    )
+    queue_sms(
+        db,
+        booking,
+        f"कृषोरा: आपकी बुकिंग {booking.id} दर्ज हो गई है। "
+        f"सेवा: {SERVICE_NAMES_HI[booking.service]}, {booking.area_acres} एकड़। "
+        f"कतार नंबर: {queue_number(db, booking)}। "
+        f"अनुमानित कीमत: {rupees(estimate_paise(booking.service, booking.area_acres))}।",
     )
     db.commit()
     return BookingOut.model_validate(booking)

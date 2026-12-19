@@ -52,6 +52,20 @@ def test_doubtful_field_blocks_verification_until_staff_confirm_it(staff):
     assert error(staff.post(url, json={})) == (409, "ALREADY_VERIFIED")
 
 
+def test_verified_farmer_gets_queue_number_and_price(staff, queued):
+    def latest_sms():
+        return staff.get("/api/sms").json()[0]["body"]
+
+    first = queued()
+    assert first in latest_sms() and "कतार नंबर: 1।" in latest_sms()
+    # 5 acres at 45 minutes an acre is 3.75 hours at ₹1,000.
+    assert "5.00 एकड़" in latest_sms() and "₹3,750.00" in latest_sms()
+    queued(service="SEED_DRILL")  # Needs a tractor too, so it waits behind.
+    assert "कतार नंबर: 2।" in latest_sms() and "₹4,500.00" in latest_sms()
+    queued(service="HARVESTER")  # A different machine has its own queue.
+    assert "कतार नंबर: 1।" in latest_sms() and "₹10,000.00" in latest_sms()
+
+
 def test_bad_drafts_are_refused(staff):
     def post(**changes):
         return staff.post("/api/bookings", json=DRAFT | changes)

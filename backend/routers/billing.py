@@ -20,11 +20,33 @@ from schemas.billing import (
     PaymentIn,
     PaymentOut,
     PaymentResult,
+    PriceOut,
 )
-from services.billing import RATES, describe_invoice, dues_query, to_paise
+from services.billing import (
+    RATES,
+    SERVICE_NAMES_HI,
+    describe_invoice,
+    dues_query,
+    rupees,
+    to_paise,
+)
 from services.bookings import lock_booking, log_event, queue_sms
 
 router = APIRouter(tags=["billing"])
+
+
+@router.get("/prices")
+def price_list() -> list[PriceOut]:
+    """The fixed price list. Open to everyone, without signing in."""
+    return [
+        PriceOut(
+            service=service,
+            name_hi=SERVICE_NAMES_HI[service],
+            unit=unit,
+            rate_paise=rate,
+        )
+        for service, (unit, rate) in RATES.items()
+    ]
 
 
 def _approved_exclusion(
@@ -96,7 +118,12 @@ def issue_invoice(
             raise ApiError(422, "NOTHING_TO_BILL", "Excluded time covers all the work")
         quantity, gross = minutes / 60, to_paise(minutes * rate / Decimal(60))
     else:
-        quantity, gross = booking.area_acres, to_paise(booking.area_acres * rate)
+        # The booked area is only a request, so bill what the operator covered.
+        if job.area_acres is None:
+            raise ApiError(
+                409, "AREA_NOT_RECORDED", "The operator has not recorded the area worked"
+            )
+        quantity, gross = job.area_acres, to_paise(job.area_acres * rate)
     if body.discount_paise > gross:
         raise ApiError(
             422, "DISCOUNT_TOO_LARGE", "Discount exceeds the bill", ["discount_paise"]
@@ -130,11 +157,10 @@ def issue_invoice(
             "approver_role": user.role,
         },
     )
-    queue_sms(
-        db,
-        booking,
-        f"कृषोरा: बुकिंग {booking.id} का बिल ₹{invoice.total_paise / 100:,.2f} है।",
-    )
+    message = f"कृषोरा: बुकिंग {booking.id} का बिल {rupees(invoice.total_paise)} है।"
+    if invoice.discount_paise:
+        message += f" आपकी बचत: {rupees(invoice.discount_paise)}।"
+    queue_sms(db, booking, message)
     db.commit()
     return describe_invoice(db, invoice)
 
