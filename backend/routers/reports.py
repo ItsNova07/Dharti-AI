@@ -7,7 +7,7 @@ from fastapi import APIRouter
 from sqlalchemy import func, select
 
 import clock
-from auth import ManagerUser
+from auth import OfficeUser
 from clock import IST, day_bounds
 from database import Db
 from errors import ApiError
@@ -37,7 +37,7 @@ def period_days(period: Period, day: date) -> tuple[date, date]:
 
 @router.get("/reports/dashboard")
 def dashboard(
-    db: Db, _: ManagerUser, period: Period = "day", day: date | None = None
+    db: Db, _: OfficeUser, period: Period = "day", day: date | None = None
 ) -> DashboardOut:
     first, last = period_days(period, day or clock.now().astimezone(IST).date())
     start, end = day_bounds(first, last)
@@ -50,7 +50,9 @@ def dashboard(
     jobs, acres, hours = db.execute(
         select(
             func.count(JobRecord.booking_id),
-            func.coalesce(func.sum(Booking.area_acres), 0),
+            func.coalesce(
+                func.sum(func.coalesce(JobRecord.area_acres, Booking.area_acres)), 0
+            ),
             func.coalesce(func.sum(JobRecord.meter_end - JobRecord.meter_start), 0),
         )
         .join(Booking, Booking.id == JobRecord.booking_id)
@@ -100,7 +102,7 @@ def dashboard(
 
 
 @router.get("/payroll")
-def payroll(db: Db, _: ManagerUser, first_day: date, last_day: date) -> PayrollOut:
+def payroll(db: Db, _: OfficeUser, first_day: date, last_day: date) -> PayrollOut:
     """Wages for completed jobs, by meter hours. Stuck time is still paid."""
     if last_day < first_day:
         raise ApiError(422, "INVALID_DATES", "last_day is before first_day")

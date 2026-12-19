@@ -14,11 +14,19 @@ from schemas.bookings import (
     BookingEventOut,
     BookingOut,
     CancelBooking,
+    EditBooking,
     TextBooking,
     VerifyBooking,
     VoiceDraftOut,
 )
-from services.bookings import check_references, lock_booking, log_event
+from services.billing import SERVICE_NAMES_HI, estimate_paise, rupees
+from services.bookings import (
+    check_references,
+    lock_booking,
+    log_event,
+    queue_number,
+    queue_sms,
+)
 from services.drafts import to_booking_draft
 
 router = APIRouter(tags=["bookings"])
@@ -81,6 +89,38 @@ def booking_history(booking_id: str, db: Db, _: OfficeUser) -> list[BookingEvent
     return [BookingEventOut.model_validate(e) for e in rows]
 
 
+@router.patch("/bookings/{booking_id}")
+def edit_booking(
+    booking_id: str, body: EditBooking, db: Db, user: OfficeUser
+) -> BookingOut:
+    """Save changes to a draft without verifying it."""
+    booking = lock_booking(db, booking_id)
+    if booking.status != BookingStatus.PENDING_VERIFICATION:
+        raise ApiError(
+            409, "ALREADY_VERIFIED", f"Booking is {booking.status}, not a draft"
+        )
+    changes = body.model_dump(exclude_unset=True)
+    details = {name: getattr(booking, name) for name in DETAIL_FIELDS} | changes
+    check_references(db, details["farmer_id"], details["field_id"])
+    for name, value in changes.items():
+        setattr(booking, name, value)
+    booking.missing_fields = [
+        name
+        for name in DETAIL_FIELDS
+        if details[name] is None
+        or (name in booking.missing_fields and name not in changes)
+    ]
+    log_event(
+        db,
+        booking,
+        "EDITED",
+        user,
+        details={"changes": body.model_dump(mode="json", exclude_unset=True)},
+    )
+    db.commit()
+    return BookingOut.model_validate(booking)
+
+
 @router.post("/bookings/{booking_id}/verify")
 def verify_booking(
     booking_id: str, body: VerifyBooking, db: Db, user: OfficeUser
@@ -118,6 +158,14 @@ def verify_booking(
         "VERIFIED",
         user,
         details={"corrections": body.model_dump(mode="json", exclude_unset=True)},
+    )
+    queue_sms(
+        db,
+        booking,
+        f"कृषोरा: आपकी बुकिंग {booking.id} दर्ज हो गई है। "
+        f"सेवा: {SERVICE_NAMES_HI[booking.service]}, {booking.area_acres} एकड़। "
+        f"कतार नंबर: {queue_number(db, booking)}। "
+        f"अनुमानित कीमत: {rupees(estimate_paise(booking.service, booking.area_acres))}।",
     )
     db.commit()
     return BookingOut.model_validate(booking)

@@ -51,3 +51,18 @@ The field-job service also includes a day-based assignment query using the
 shared JobOut shape. The frontend has a JobOut-to-card adapter. Neither is
 wired to a live route yet. The operator form still needs the team's agreed
 measurement fields and submission mapping.
+
+## Integration test status
+
+This draft branch combines the shared develop backend with the frontend from
+main. Fuel fills, tool hire and maintenance/breakdown business services have
+been added, together with migration 0004. They are not yet exposed by live
+routes. The dashboard still uses synthetic assignments and local findings.
+
+The frontend build and Vitest suite pass. The backend suite has one failing
+project table-protection check for the new tables. The migration needs review
+by the shared backend owner before merging. PostgreSQL was used for testing.
+
+Remaining work includes live route registration, submission/photo integration,
+offline UI synchronization, and end-to-end testing. The provisional tool late
+rate equals the daily hire rate pending team agreement.

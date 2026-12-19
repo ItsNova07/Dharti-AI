@@ -9,26 +9,49 @@ from auth import OfficeUser, User
 from config import Settings, get_settings
 from database import Db
 from errors import ApiError
-from models import Farmer, Invoice, JobRecord, Payment
-from models.enums import BillingUnit, BookingStatus
+from models import Booking, Farmer, Invoice, JobRecord, Payment, Reservation
+from models.enums import BillingUnit, BookingStatus, ReservationStatus
 from schemas.billing import (
     DueOut,
     InvoiceIn,
     InvoiceOut,
+    JobOut,
     KhataEntry,
     KhataOut,
     PaymentIn,
     PaymentOut,
     PaymentResult,
+    PriceOut,
 )
-from services.billing import RATES, describe_invoice, dues_query, to_paise
+from services.billing import (
+    RATES,
+    SERVICE_NAMES_HI,
+    describe_invoice,
+    dues_query,
+    rupees,
+    to_paise,
+)
 from services.bookings import lock_booking, log_event, queue_sms
 
 router = APIRouter(tags=["billing"])
 
 
+@router.get("/prices")
+def price_list() -> list[PriceOut]:
+    """The fixed price list. Open to everyone, without signing in."""
+    return [
+        PriceOut(
+            service=service,
+            name_hi=SERVICE_NAMES_HI[service],
+            unit=unit,
+            rate_paise=rate,
+        )
+        for service, (unit, rate) in RATES.items()
+    ]
+
+
 def _approved_exclusion(
-    body: InvoiceIn, job: JobRecord, user: User, manager_limit: int
+    body: InvoiceIn, job: JobRecord, user: User, staff_limit: int
 ) -> int:
     """Return the minutes to exclude, or say which approval is missing."""
     excluded = body.approved_excluded_minutes
@@ -53,9 +76,7 @@ def _approved_exclusion(
         raise ApiError(
             422, "DISCOUNT_REASON_REQUIRED", "Give a reason", ["discount_reason"]
         )
-    if (excluded or body.discount_paise) and user.role == "staff":
-        raise ApiError(403, "MANAGER_REQUIRED", "A manager must approve reductions")
-    if body.discount_paise > manager_limit and user.role != "owner":
+    if body.discount_paise > staff_limit and user.role != "owner":
         raise ApiError(403, "OWNER_REQUIRED", "Only the owner can approve this discount")
     return excluded
 
@@ -98,7 +119,12 @@ def issue_invoice(
             raise ApiError(422, "NOTHING_TO_BILL", "Excluded time covers all the work")
         quantity, gross = minutes / 60, to_paise(minutes * rate / Decimal(60))
     else:
-        quantity, gross = booking.area_acres, to_paise(booking.area_acres * rate)
+        # The booked area is only a request, so bill what the operator covered.
+        if job.area_acres is None:
+            raise ApiError(
+                409, "AREA_NOT_RECORDED", "The operator has not recorded the area worked"
+            )
+        quantity, gross = job.area_acres, to_paise(job.area_acres * rate)
     if body.discount_paise > gross:
         raise ApiError(
             422, "DISCOUNT_TOO_LARGE", "Discount exceeds the bill", ["discount_paise"]
@@ -132,13 +158,65 @@ def issue_invoice(
             "approver_role": user.role,
         },
     )
-    queue_sms(
-        db,
-        booking,
-        f"कृषोरा: बुकिंग {booking.id} का बिल ₹{invoice.total_paise / 100:,.2f} है।",
-    )
+    message = f"कृषोरा: बुकिंग {booking.id} का बिल {rupees(invoice.total_paise)} है।"
+    if invoice.discount_paise:
+        message += f" आपकी बचत: {rupees(invoice.discount_paise)}।"
+    queue_sms(db, booking, message)
     db.commit()
     return describe_invoice(db, invoice)
+
+
+@router.get("/jobs")
+def list_jobs(db: Db, _: OfficeUser) -> list[JobOut]:
+    """Every booking with a confirmed slot, latest slot first."""
+    rows = db.execute(
+        select(Booking, Reservation, JobRecord, Invoice.excluded_minutes)
+        .join(Reservation, Reservation.booking_id == Booking.id)
+        .outerjoin(JobRecord, JobRecord.booking_id == Booking.id)
+        .outerjoin(Invoice, Invoice.booking_id == Booking.id)
+        .where(
+            Reservation.status == ReservationStatus.ACTIVE,
+            Booking.status != BookingStatus.RESCHEDULE_REQUIRED,
+        )
+        .order_by(Reservation.starts_at.desc(), Booking.id)
+    )
+    jobs = []
+    for booking, slot, record, excluded in rows:
+        readings = {}
+        if record:
+            readings = {
+                "meter_start": record.meter_start,
+                "meter_end": record.meter_end,
+                "stuck_minutes": record.stuck_minutes,
+                "worked_acres": record.area_acres,
+                "finished_at": record.finished_at,
+            }
+        jobs.append(
+            JobOut(
+                job_id=booking.id,
+                farmer_id=booking.farmer_id,
+                village=booking.village,
+                service=booking.service,
+                booked_acres=booking.area_acres,
+                status=booking.status,
+                machine_id=slot.machine_id,
+                attachment_id=slot.attachment_id,
+                operator_id=slot.operator_id,
+                starts_at=slot.starts_at,
+                ends_at=slot.ends_at,
+                scheduled_at=slot.created_at,
+                excluded_minutes=excluded,
+                **readings,
+            )
+        )
+    return jobs
+
+
+@router.get("/invoices")
+def list_invoices(db: Db, _: OfficeUser) -> list[InvoiceOut]:
+    """Newest first."""
+    rows = db.scalars(select(Invoice).order_by(Invoice.issued_at.desc(), Invoice.id))
+    return [describe_invoice(db, invoice) for invoice in rows.all()]
 
 
 @router.get("/invoices/{invoice_id}")

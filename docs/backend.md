@@ -22,17 +22,19 @@ Swagger is at http://localhost:8000/docs.
 
 ## Sign-in
 
-**Demo:** with `DEMO_MODE=true`, send the header `X-Demo-Role: owner`, `manager`, `staff` or `operator`. Anyone who can reach the server can pick any role, so use this on your own computer only.
+**Demo:** with `DEMO_MODE=true`, send the header `X-Demo-Role: owner`, `staff` or `operator`. Anyone who can reach the server can pick any role, so use this on your own computer only.
 
 **Real:** send `Authorization: Bearer <Supabase access token>`. Set each user's role in `app_metadata`, for example in the Supabase SQL editor:
 
 ```sql
 update auth.users
-set raw_app_meta_data = raw_app_meta_data || '{"role": "manager"}'
+set raw_app_meta_data = raw_app_meta_data || '{"role": "staff"}'
 where email = 'PERSON@EXAMPLE.COM';
 ```
 
-They must sign in again afterwards. The Supabase project must use asymmetric JWT signing keys (ES256 or RS256), not the legacy shared secret.
+For an operator, the owner then links the login to an operator record with `PUT /api/operators/{id}/login`, using the user's ID from Supabase.
+
+They must sign in again after a role change. The Supabase project must use asymmetric JWT signing keys (ES256 or RS256), not the legacy shared secret.
 
 ## Tests
 

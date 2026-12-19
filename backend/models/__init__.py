@@ -27,3 +27,6 @@ __all__ = [
     "Reservation",
     "SimulatedSms",
 ]
+
+# Register field-operation tables with the shared migration metadata.
+from models.field_operations import FuelFill, ToolItem, ToolRental  # noqa: E402, F401
