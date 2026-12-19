@@ -7,6 +7,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from clock import IST, day_bounds
 from errors import ApiError
 from models import JobRecord, Reservation
 from models.enums import BookingStatus, ReservationStatus
@@ -35,6 +36,14 @@ class Readings:
             raise ApiError(422, "INVALID_STUCK_TIME", "Stuck time exceeds the recorded work period")
         if not 8 <= len(self.client_event_id) <= 100 or self.finished_at.utcoffset() is None:
             raise ApiError(422, "INVALID_READINGS", "Provide an event ID and an offset-aware finish time")
+
+
+def check_finish(finished_at: datetime, slot: Reservation) -> None:
+    """Work may start and finish early, but not before the day it was booked for."""
+    day, _ = day_bounds(slot.starts_at.astimezone(IST).date())
+    if finished_at < day:
+        raise ApiError(422, "INVALID_FINISH_TIME",
+                       "Work finished before the booked day. Ask the office to move the booking")
 
 
 def _matches(record: JobRecord, body: Readings) -> bool:
@@ -66,8 +75,7 @@ def record_work(db: Session, booking_id: str, body: Readings, actor: Any) -> Job
     ))
     if reservation is None:
         raise ApiError(409, "NO_RESERVATION", "The job has no active reservation")
-    if body.finished_at < reservation.starts_at:
-        raise ApiError(422, "INVALID_FINISH_TIME", "Finish cannot precede the scheduled start")
+    check_finish(body.finished_at, reservation)
     if booking.status == BookingStatus.SCHEDULED:
         booking.status = BookingStatus.IN_PROGRESS
         log_event(db, booking, "WORK_STARTED", actor)

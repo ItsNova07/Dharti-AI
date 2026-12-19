@@ -1,4 +1,5 @@
 import time
+from datetime import UTC, datetime
 from unittest.mock import patch
 
 import jwt
@@ -6,6 +7,7 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric import ec
 
 import auth
+import clock
 import member3
 from config import get_settings
 from models import Farmer
@@ -167,6 +169,7 @@ HEARD = {
     "equipment": "रोटावेटर",
     "acres": 5,
     "service_date": "2027-01-07",
+    "service_time": None,
     "phone": "9000000001",
 }
 
@@ -185,7 +188,7 @@ def speak(staff, **changes):
 
 def test_voice_draft_goes_straight_into_bookings(staff):
     result = speak(staff).json()
-    # The AI gives no time of day, so staff must confirm the suggested one.
+    # No time of day was heard, so staff must confirm the suggested one.
     assert result["draft"] == DRAFT | {"missing_fields": ["requested_start"]}
     assert staff.post("/api/bookings", json=result["draft"]).status_code == 201
 
@@ -202,6 +205,34 @@ def test_voice_date_survives_an_added_time(staff):
     for unusable in ("2020-01-01T09:00:00", "kal"):
         draft = speak(staff, service_date=unusable).json()["draft"]
         assert draft["requested_start"] is None
+
+
+def test_spoken_time_is_kept(staff):
+    draft = speak(staff, service_time="14:30").json()["draft"]
+    assert draft == DRAFT | {"requested_start": "2027-01-07T14:30:00+05:30"}
+    # Midnight is a real time, not a missing one.
+    draft = speak(staff, service_time="00:00").json()["draft"]
+    assert draft["requested_start"] == "2027-01-07T00:00:00+05:30"
+    assert draft["missing_fields"] == []
+
+
+def test_unusable_spoken_time_is_left_to_staff(staff):
+    for unusable in ("subah", "25:00", ""):
+        draft = speak(staff, service_time=unusable).json()["draft"]
+        assert draft == DRAFT | {"missing_fields": ["requested_start"]}
+    # A time without a day is not enough to suggest a start.
+    result = speak(staff, service_date=None, service_time="14:30").json()
+    assert result["draft"]["requested_start"] is None
+    assert result["heard"]["service_time"] == "14:30"
+
+
+def test_time_already_past_today_needs_confirmation(staff, monkeypatch):
+    # draft() reads the real date, so move the test clock past the booking instead.
+    late = datetime(2027, 1, 7, 12, tzinfo=UTC)
+    monkeypatch.setattr(clock, "now", lambda: late)
+    draft = speak(staff, service_time="14:30").json()["draft"]
+    assert draft["requested_start"] == "2027-01-07T14:30:00+05:30"
+    assert draft["missing_fields"] == ["requested_start"]
 
 
 def test_voice_draft_never_guesses(staff, db):

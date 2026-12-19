@@ -6,15 +6,17 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import uuid4
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
+import clock
+from clock import IST, day_bounds
 from errors import ApiError
 from models import Booking, Machine, MaintenanceWindow, Reservation
 from models.enums import BookingStatus, ReservationStatus, ResourceStatus
 from models.field_operations import FuelFill, ToolItem, ToolRental
 from services.bookings import lock_booking, log_event
-from services.field_operations import settle_tool_return
+from services.field_operations import FieldOperationError, settle_tool_return
 
 
 def new_id(prefix: str) -> str:
@@ -26,6 +28,36 @@ def require_machine(db: Session, machine_id: str) -> Machine:
     if machine is None:
         raise ApiError(404, "MACHINE_NOT_FOUND", "Machine not found")
     return machine
+
+
+def require_fuel_assignment(db: Session, operator_id: str, machine_id: str,
+                            booking_id: str | None = None) -> None:
+    """The operator must have been given this machine, for this job if one is named.
+
+    Old slots count, because fuel may be entered after a job has been moved.
+    """
+    query = select(Reservation.id).where(
+        Reservation.operator_id == operator_id, Reservation.machine_id == machine_id)
+    if booking_id:
+        query = query.where(Reservation.booking_id == booking_id)
+    if db.scalar(query.limit(1)) is None:
+        raise ApiError(403, "NOT_YOUR_MACHINE", "You can only add fuel for your own machine and jobs")
+
+
+def require_breakdown_assignment(db: Session, operator_id: str, machine_id: str) -> None:
+    """The operator must hold the machine for unfinished work, or for a job since today began."""
+    today, _ = day_bounds(clock.now().astimezone(IST).date())
+    unfinished = (BookingStatus.SCHEDULED, BookingStatus.IN_PROGRESS,
+                  BookingStatus.RESCHEDULE_REQUIRED)
+    held = db.scalar(select(Reservation.id)
+        .join(Booking, Booking.id == Reservation.booking_id)
+        .where(Reservation.operator_id == operator_id, Reservation.machine_id == machine_id,
+               Reservation.status == ReservationStatus.ACTIVE,
+               or_(Booking.status.in_(unfinished), Reservation.ends_at >= today))
+        .limit(1))
+    if held is None:
+        raise ApiError(403, "NOT_YOUR_MACHINE",
+                       "You can only report a machine assigned to you. Tell the office instead")
 
 
 def record_fuel(db: Session, *, event_id: str, machine_id: str, litres: Decimal,
@@ -124,9 +156,12 @@ def return_tool(db: Session, rental_id: str, at: datetime, condition: str,
     from math import ceil
     days = max(1, ceil((rental.due_at - rental.checked_out_at).total_seconds() / 86400))
     late = max(0, ceil((at - rental.due_at).total_seconds() / 86400))
-    result = settle_tool_return(rented_days=days, late_days=late,
-        daily_rate_paise=rental.daily_rate_paise, late_rate_paise=rental.daily_rate_paise,
-        deposit_paise=rental.deposit_paise, damage_paise=damage_paise, rental_paid_paise=rental_paid_paise)
+    try:
+        result = settle_tool_return(rented_days=days, late_days=late,
+            daily_rate_paise=rental.daily_rate_paise, late_rate_paise=rental.daily_rate_paise,
+            deposit_paise=rental.deposit_paise, damage_paise=damage_paise, rental_paid_paise=rental_paid_paise)
+    except FieldOperationError as exc:
+        raise ApiError(422, "INVALID_RETURN", str(exc)) from exc
     rental.returned_at, rental.return_condition = at, condition
     rental.late_days, rental.damage_paise = late, damage_paise
     rental.refund_paise, rental.balance_due_paise = result.deposit_refund_paise, result.balance_due_paise

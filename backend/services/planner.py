@@ -293,6 +293,11 @@ def build_schedule(
                 "reason": (
                     f"Number {place} in the queue. {unit.machine.name} is free and "
                     f"{row['travel_minutes']} minutes away."
+                    + (
+                        " The weather could not be checked."
+                        if row["job"] in result["weather_unchecked"]
+                        else ""
+                    )
                 ),
             }
         )
