@@ -44,7 +44,8 @@ Every error has the same shape:
 | `POST /schedules/confirm` | Office | Send a proposal back as received |
 | `GET /schedules?day=` | Office | |
 | `POST /jobs/{id}/invoice` | Office | Discounts above the limit need the owner |
-| `GET /invoices/{id}`, `POST /payments` | Office | |
+| `GET /prices` | Anyone | Fixed price list, with Hindi names |
+| `GET /invoices/{id}`, `POST /payments` | Office | `savings_message` is null without a discount |
 | `GET /khata?village=`, `GET /khata/{farmer_id}` | Office | Dues, and one farmer's ledger |
 | `GET /reports/dashboard?period=&day=` | Office | `day`, `week` or `season` |
 | `GET /payroll?first_day=&last_day=` | Office | |
@@ -60,6 +61,9 @@ Every error has the same shape:
 4. Show `proposals` and `deferred` from `/scheduling/generate`. Confirm proposals from the top down.
 5. On `PRIORITY_REASON_REQUIRED`, ask staff why they are skipping the queue and resend with `priority_reason`.
 6. On `EXCLUSION_DECISION_REQUIRED`, ask how many stuck minutes to exclude and resend with `approved_excluded_minutes`.
+7. On `AREA_NOT_RECORDED`, the operator must record the area worked before billing.
+
+Verifying a booking sends an SMS with the queue number and an **estimated** price. The number is the place among waiting requests for the same kind of machine, so it can differ from `queue_position` in a day's plan.
 
 ## Member 3: AI and scheduling
 
@@ -85,7 +89,7 @@ Add your routers in `main.py`. Tables are ready in `models/`.
 
 - **Today's jobs:** read active `Reservation` rows for the operator.
 - **Link sign-in to an operator:** there is no link yet between a signed-in user and an `Operator` row. We need to agree on one.
-- **Sync:** write one `JobRecord` per booking with a unique `client_event_id`. Move the booking from `SCHEDULED` to `IN_PROGRESS`, then `AWAITING_CONFIRMATION`.
+- **Sync:** write one `JobRecord` per booking with a unique `client_event_id`. Send `area_acres`, the area actually worked: seed drill and harvester jobs cannot be billed without it. Move the booking from `SCHEDULED` to `IN_PROGRESS`, then `AWAITING_CONFIRMATION`.
 - **Confirm:** set the booking to `COMPLETED`. Billing refuses anything else.
 - **Breakdown:** set the machine to `BREAKDOWN` and its unfinished `SCHEDULED` bookings to `RESCHEDULE_REQUIRED`. Leave their reservations alone. Confirming a replacement releases the old slot.
 - Lock the booking first with `services.bookings.lock_booking`, and record changes with `log_event`.

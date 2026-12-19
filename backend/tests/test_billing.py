@@ -18,7 +18,7 @@ from tests.test_bookings import error
 def finished(queued, db):
     """Stand in for Member 4: 812 to 816 meter hours, confirmed by the farmer."""
 
-    def make(stuck=30, **changes) -> str:
+    def make(stuck=30, worked=5, **changes) -> str:
         booking_id = queued(**changes)
         db.add(
             JobRecord(
@@ -28,6 +28,7 @@ def finished(queued, db):
                 meter_start=812,
                 meter_end=816,
                 stuck_minutes=stuck,
+                area_acres=worked,
                 finished_at=datetime(2027, 1, 7, 13, tzinfo=IST),
             )
         )
@@ -137,6 +138,43 @@ def test_approval_limits(staff, owner, finished):
 def test_acre_rates(staff, finished, service, total):
     invoice = bill(staff, finished(stuck=0, service=service)).json()
     assert (invoice["unit"], invoice["total_paise"]) == ("ACRE", total)
+
+
+def test_acre_bill_uses_the_area_worked_not_booked(staff, finished):
+    job = finished(stuck=0, worked=4.5, service="HARVESTER")
+    invoice = bill(staff, job).json()
+    assert (invoice["quantity"], invoice["total_paise"]) == (4.5, 900_000)
+    totals = staff.get("/api/reports/dashboard", params={"day": "2027-01-07"}).json()
+    assert totals["acres_completed"] == 4.5
+
+
+def test_missing_area_blocks_only_acre_bills(staff, finished):
+    by_acre = finished(stuck=0, worked=None, service="HARVESTER")
+    assert error(bill(staff, by_acre)) == (409, "AREA_NOT_RECORDED")
+    by_hour = finished(stuck=0, worked=None)
+    assert bill(staff, by_hour).json()["total_paise"] == 400_000
+
+
+def test_price_list_is_public(anonymous):
+    prices = anonymous.get("/api/prices").json()
+    assert {p["service"]: (p["unit"], p["rate_paise"]) for p in prices} == {
+        "TRACTOR_ROTAVATOR": ("HOUR", 100_000),
+        "SEED_DRILL": ("ACRE", 90_000),
+        "HARVESTER": ("ACRE", 200_000),
+    }
+    assert all(p["name_hi"] for p in prices)
+
+
+def test_savings_are_shown_only_with_a_discount(staff, finished):
+    def latest_sms():
+        return staff.get("/api/sms").json()[0]["body"]
+
+    discounted = bill(staff, finished(), **RAMESH).json()
+    assert discounted["savings_message"] == "You saved ₹400.00"
+    assert "₹3,100.00" in latest_sms() and "बचत: ₹400.00" in latest_sms()
+    full = bill(staff, finished(stuck=0)).json()
+    assert full["savings_message"] is None
+    assert "बचत" not in latest_sms()
 
 
 def test_unconfirmed_work_cannot_be_billed(staff, queued):

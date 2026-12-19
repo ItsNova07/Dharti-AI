@@ -45,7 +45,7 @@ def test_propose_then_confirm(staff, operator, queued):
     assert error(confirm(staff, proposal)) == (409, "SCHEDULE_CONFLICT")
 
     assert staff.get(f"/api/bookings/{booking_id}").json()["status"] == "SCHEDULED"
-    [sms] = staff.get("/api/sms", params={"phone": "9000000001"}).json()
+    [sms, _] = staff.get("/api/sms", params={"phone": "9000000001"}).json()
     assert "Tractor" in sms["body"] and "09:00" in sms["body"]
     assert len(staff.get("/api/schedules", params={"day": DAY}).json()) == 1
 

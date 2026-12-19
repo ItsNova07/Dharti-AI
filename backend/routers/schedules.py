@@ -33,7 +33,12 @@ from schemas.schedules import (
     ReservationOut,
     ScheduleOut,
 )
-from services.bookings import lock_booking, log_event, queue_sms
+from services.bookings import (
+    lock_booking,
+    log_event,
+    queue_sms,
+    same_machine_services,
+)
 from services.planner import build_schedule
 
 router = APIRouter(tags=["scheduling"])
@@ -160,13 +165,11 @@ def _skipped_requests(
     db: Session, booking: Booking, body: ConfirmSchedule
 ) -> list[str]:
     """Earlier requests still waiting for this kind of machine at this time."""
-    machine_type = SERVICE_NEEDS[booking.service][0]
-    rivals = [s for s, needs in SERVICE_NEEDS.items() if needs[0] == machine_type]
     query = (
         select(Booking.id)
         .where(
             Booking.status == BookingStatus.QUEUED,
-            Booking.service.in_(rivals),
+            Booking.service.in_(same_machine_services(booking.service)),
             Booking.created_at < booking.created_at,
             Booking.requested_start <= body.starts_at,
         )
