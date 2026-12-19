@@ -66,6 +66,21 @@ def test_verified_farmer_gets_queue_number_and_price(staff, queued):
     assert "कतार नंबर: 1।" in latest_sms() and "₹10,000.00" in latest_sms()
 
 
+def test_draft_can_be_edited_until_verified(staff):
+    doubtful = DRAFT | {"missing_fields": ["village"]}
+    booking = staff.post("/api/bookings", json=doubtful).json()
+    url = f"/api/bookings/{booking['id']}"
+    edited = staff.patch(url, json={"area_acres": 3, "service": None}).json()
+    assert (edited["area_acres"], edited["status"]) == (3, "PENDING_VERIFICATION")
+    assert edited["missing_fields"] == ["village", "service"]
+    wrong_field = staff.patch(url, json={"field_id": "FL002"})
+    assert error(wrong_field) == (422, "UNKNOWN_FIELD")
+    fixed = {"village": "Rampur", "service": "HARVESTER"}
+    assert staff.patch(url, json=fixed).json()["missing_fields"] == []
+    assert staff.post(f"{url}/verify", json={}).status_code == 200
+    assert error(staff.patch(url, json=fixed)) == (409, "ALREADY_VERIFIED")
+
+
 def test_bad_drafts_are_refused(staff):
     def post(**changes):
         return staff.post("/api/bookings", json=DRAFT | changes)
@@ -78,6 +93,12 @@ def test_bad_drafts_are_refused(staff):
         "INVALID_REQUEST",
     )
     assert error(post(acres=5)) == (422, "INVALID_REQUEST")
+
+
+def test_member3_routes_need_sign_in_but_no_extra_key(anonymous, operator, staff):
+    assert error(anonymous.get("/api/member3/demo")) == (401, "NOT_SIGNED_IN")
+    assert error(operator.get("/api/member3/demo")) == (403, "FORBIDDEN")
+    assert staff.get("/api/member3/demo").status_code == 200
 
 
 def test_access(anonymous, operator):

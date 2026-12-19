@@ -155,6 +155,15 @@ def test_missing_area_blocks_only_acre_bills(staff, finished):
     assert bill(staff, by_hour).json()["total_paise"] == 400_000
 
 
+def test_invoice_list_is_newest_first(staff, finished):
+    first = bill(staff, finished(stuck=0)).json()
+    second = bill(staff, finished(stuck=0, service="HARVESTER")).json()
+    pay(staff, first["id"], 100_000, "payment-1")
+    listed = staff.get("/api/invoices").json()
+    assert [i["id"] for i in listed] == [second["id"], first["id"]]
+    assert listed[1]["payment_status"] == "PARTIAL"
+
+
 def test_price_list_is_public(anonymous):
     prices = anonymous.get("/api/prices").json()
     assert {p["service"]: (p["unit"], p["rate_paise"]) for p in prices} == {

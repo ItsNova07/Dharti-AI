@@ -51,6 +51,10 @@ class VerifyBooking(BookingDetails):
     """Send only corrected or confirmed fields. Sending one clears its flag."""
 
 
+class EditBooking(BookingDetails):
+    """Send only changed fields. Null clears a detail, so it counts as missing."""
+
+
 class CancelBooking(In):
     reason: Text
 

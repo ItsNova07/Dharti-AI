@@ -4,7 +4,7 @@ from datetime import datetime
 from sqlalchemy import select
 
 from clock import IST
-from models import Booking, Field, Machine, MaintenanceWindow, Operator
+from models import Booking, Field, JobRecord, Machine, MaintenanceWindow, Operator
 from models.enums import BookingStatus, ResourceStatus
 from tests.test_bookings import error
 
@@ -48,6 +48,31 @@ def test_propose_then_confirm(staff, operator, queued):
     [sms, _] = staff.get("/api/sms", params={"phone": "9000000001"}).json()
     assert "Tractor" in sms["body"] and "09:00" in sms["body"]
     assert len(staff.get("/api/schedules", params={"day": DAY}).json()) == 1
+
+
+def test_job_list_shows_slots_then_readings(staff, operator, queued, db):
+    booking_id = queued()
+    assert staff.get("/api/jobs").json() == []
+    proposal = generate(staff)["proposals"][0]
+    confirm(staff, proposal)
+    [job] = staff.get("/api/jobs").json()
+    assert (job["job_id"], job["status"]) == (booking_id, "SCHEDULED")
+    assert (job["starts_at"], job["meter_end"]) == (proposal["starts_at"], None)
+    db.add(
+        JobRecord(
+            booking_id=booking_id,
+            client_event_id="job-0001",
+            operator_id="OP1",
+            meter_start=812,
+            meter_end=816,
+            area_acres=4.5,
+            finished_at=datetime(2027, 1, 7, 13, tzinfo=IST),
+        )
+    )
+    db.commit()
+    [job] = staff.get("/api/jobs").json()
+    assert (job["meter_end"], job["worked_acres"]) == (816, 4.5)
+    assert error(operator.get("/api/jobs")) == (403, "FORBIDDEN")
 
 
 def test_second_booking_for_same_tractor_and_time_is_refused(staff, queued):
