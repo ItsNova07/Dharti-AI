@@ -1,4 +1,5 @@
 from datetime import time
+from uuid import UUID
 
 from pydantic import Field
 
@@ -59,6 +60,20 @@ class OperatorOut(Out):
     shift_start: time
     shift_end: time
     active: bool
+    # Null until the owner links a sign-in.
+    user_id: str | None
+
+
+class OperatorLogin(In):
+    # The user's ID in Supabase. Null removes the link.
+    user_id: UUID | None
+
+
+class MeOut(Out):
+    user_id: str
+    role: str
+    # Null for office users, and for operators whose login is not linked.
+    operator: OperatorOut | None
 
 
 class SmsOut(Out):

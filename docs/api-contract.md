@@ -33,6 +33,8 @@ Every error has the same shape:
 | `GET /sms?phone=` | Office | Simulated messages only |
 | `GET /farmers`, `POST /farmers`, `POST /farmers/{id}/fields` | Office | A phone can match several farmers |
 | `GET /machines`, `/attachments`, `/operators` | Office | |
+| `GET /me` | Any role | Role, and the linked operator if there is one |
+| `PUT /operators/{id}/login` | Owner | `{"user_id": "<Supabase user ID>"}`. Null removes the link |
 | `POST /ai/voice-booking` | Office | Multipart `audio` |
 | `POST /ai/text-booking` | Office | `{"text": "..."}` |
 | `POST /bookings`, `GET /bookings?status=`, `GET /bookings/{id}` | Office | |
@@ -88,7 +90,7 @@ With `DEMO_MODE=true` planning uses estimated distances and no weather. Otherwis
 Add your routers in `main.py`. Tables are ready in `models/`.
 
 - **Today's jobs:** read active `Reservation` rows for the operator.
-- **Link sign-in to an operator:** there is no link yet between a signed-in user and an `Operator` row. We need to agree on one.
+- **Signed-in operator:** add `operator: CurrentOperator` (from `auth`) to a route to get the operator's own row. It refuses other roles, unlinked logins and inactive operators. In demo mode this is `OP1`, or send `X-Demo-Operator: OP2`.
 - **Sync:** write one `JobRecord` per booking with a unique `client_event_id`. Send `area_acres`, the area actually worked: seed drill and harvester jobs cannot be billed without it. Move the booking from `SCHEDULED` to `IN_PROGRESS`, then `AWAITING_CONFIRMATION`.
 - **Confirm:** set the booking to `COMPLETED`. Billing refuses anything else.
 - **Breakdown:** set the machine to `BREAKDOWN` and its unfinished `SCHEDULED` bookings to `RESCHEDULE_REQUIRED`. Leave their reservations alone. Confirming a replacement releases the old slot.
