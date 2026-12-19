@@ -236,6 +236,33 @@ def test_breakdown_moves_only_displaced_jobs(staff, queued, db):
     assert len(staff.get("/api/schedules", params={"day": DAY}).json()) == 2
 
 
+def test_displaced_jobs_do_not_block_each_other(staff, queued, db):
+    # The replacement is farther away, so each new slot runs into the next old one.
+    db.get(Machine, "T2").lat += 0.12
+    db.commit()
+    early = {"requested_start": f"{DAY}T08:00:00+05:30"}
+    jobs = []
+    for area in (5, 3):
+        jobs.append(queued(area_acres=area, **early))
+        [proposal] = generate(staff)["proposals"]
+        assert proposal["machine_id"] == "T1"
+        assert confirm(staff, proposal).status_code == 201
+    db.get(Machine, "T1").status = ResourceStatus.BREAKDOWN
+    for job in jobs:
+        db.get(Booking, job).status = BookingStatus.RESCHEDULE_REQUIRED
+    db.commit()
+
+    proposals = generate(staff, "recover")["proposals"]
+    assert [p["booking_id"] for p in proposals] == jobs
+    for proposal in proposals:
+        response = confirm(staff, proposal)
+        assert response.status_code == 201, response.text
+    slots = staff.get("/api/schedules", params={"day": DAY}).json()
+    assert [(s["booking_id"], s["machine_id"]) for s in slots] == [
+        (job, "T2") for job in jobs
+    ]
+
+
 def test_cancelling_frees_the_slot(staff, queued):
     first, second = queued(), queued(**SUNITA)
     proposal = generate(staff)["proposals"][0]
