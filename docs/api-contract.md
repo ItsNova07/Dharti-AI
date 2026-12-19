@@ -71,7 +71,7 @@ Verifying a booking sends an SMS with the queue number and an **estimated** pric
 
 ## Member 3: AI and scheduling
 
-`backend/member3.py` is an unmodified copy of `member3/backend/member3.py` on `main`. Copy it again after changing it. The root `member3.py` is an older version. Office sign-in protects its routes here, so `MEMBER3_KEY` is not needed.
+`backend/member3.py` is a copy of `member3/backend/member3.py` on `main` with one fix in `draft()`: it keeps a date that the AI returns with a time, and tells the AI what कल and परसों mean. Keep that fix when copying a newer version. The root `member3.py` is an older version. Office sign-in protects its routes here, so `MEMBER3_KEY` is not needed.
 
 Do not use `/member3/records`, `/report` or `/ask` for real totals. They keep a separate job log, so they can disagree with `/payments` and `/reports/dashboard`.
 

@@ -196,6 +196,14 @@ def test_hindi_village_name_suggests_the_only_field(staff):
     assert draft["missing_fields"] == ["requested_start", "field_id", "village"]
 
 
+def test_voice_date_survives_an_added_time(staff):
+    draft = speak(staff, service_date="2027-01-07T09:00:00").json()["draft"]
+    assert draft["requested_start"] == DRAFT["requested_start"]
+    for unusable in ("2020-01-01T09:00:00", "kal"):
+        draft = speak(staff, service_date=unusable).json()["draft"]
+        assert draft["requested_start"] is None
+
+
 def test_voice_draft_never_guesses(staff, db):
     assert speak(staff, equipment="ट्रैक्टर").json()["draft"]["service"] is None
     assert speak(staff, phone=None).json()["draft"]["farmer_id"] is None
