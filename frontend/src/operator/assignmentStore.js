@@ -17,3 +17,5 @@ async function transact(mode, action) {
 }
 export const saveAssignments = (key, data) => transact('readwrite', store => store.put(data, key))
 export const readAssignments = key => transact('readonly', store => store.get(key))
+
+export const clearAssignments = key => transact('readwrite', store => store.delete(key))
