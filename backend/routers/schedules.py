@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 import clock
-from auth import ManagerUser, OfficeUser
+from auth import OfficeUser
 from clock import IST, day_bounds
 from config import Settings, get_settings
 from database import Db
@@ -54,7 +54,7 @@ def _propose(
 def generate_schedule(
     body: GenerateSchedule, db: Db, _: OfficeUser, settings: Config
 ) -> ScheduleOut:
-    """Propose slots for one day. Nothing is reserved until a manager confirms."""
+    """Propose slots for one day. Nothing is reserved until staff confirm."""
     return _propose(
         body, db, settings, BookingStatus.QUEUED, BookingStatus.RESCHEDULE_REQUIRED
     )
@@ -90,7 +90,7 @@ def _conflict(message: str, *fields: str) -> ApiError:
 def _lock_resources(
     db: Session, body: ConfirmSchedule
 ) -> tuple[Machine, Attachment | None, Operator]:
-    """Lock in a fixed order so two managers cannot deadlock."""
+    """Lock in a fixed order so two people cannot deadlock."""
     machine = db.get(Machine, body.machine_id, with_for_update=True)
     if machine is None:
         raise ApiError(422, "UNKNOWN_MACHINE", "No such machine", ["machine_id"])
@@ -176,7 +176,7 @@ def _skipped_requests(
 
 
 @router.post("/schedules/confirm", status_code=201)
-def confirm_schedule(body: ConfirmSchedule, db: Db, user: ManagerUser) -> ReservationOut:
+def confirm_schedule(body: ConfirmSchedule, db: Db, user: OfficeUser) -> ReservationOut:
     """Recheck a proposal and reserve it. 409 means refresh and generate again."""
     booking = lock_booking(db, body.booking_id)
     displaced = booking.status == BookingStatus.RESCHEDULE_REQUIRED

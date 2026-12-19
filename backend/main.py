@@ -39,7 +39,7 @@ for module in (bookings, callbacks, farmers, machines, schedules, billing, repor
 api.include_router(
     member3.router,
     tags=["member3"],
-    dependencies=[Depends(require_role("owner", "manager", "staff"))],
+    dependencies=[Depends(require_role("owner", "staff"))],
 )
 
 # Member 4: import field_jobs, diesel, maintenance and tools, then add them to the

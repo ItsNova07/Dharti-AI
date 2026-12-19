@@ -19,7 +19,7 @@ Every error has the same shape:
 | Status | Meaning | What the client should do |
 | --- | --- | --- |
 | 401 | Not signed in | Show sign-in |
-| 403 | Role not allowed | Ask a manager or the owner |
+| 403 | Role not allowed | Ask the owner |
 | 409 | Something changed | Refresh, then try again |
 | 422 | Input problem | Highlight `fields` |
 
@@ -41,16 +41,16 @@ Every error has the same shape:
 | `POST /bookings/{id}/cancel` | Office | Needs `reason`. Frees the slot |
 | `POST /scheduling/generate` | Office | `{"day": "2027-01-07"}` |
 | `POST /scheduling/recover` | Office | Same, only for `RESCHEDULE_REQUIRED` |
-| `POST /schedules/confirm` | Manager | Send a proposal back as received |
+| `POST /schedules/confirm` | Office | Send a proposal back as received |
 | `GET /schedules?day=` | Office | |
-| `POST /jobs/{id}/invoice` | Office | Reductions need a manager |
+| `POST /jobs/{id}/invoice` | Office | Discounts above the limit need the owner |
 | `GET /invoices/{id}`, `POST /payments` | Office | |
 | `GET /khata?village=`, `GET /khata/{farmer_id}` | Office | Dues, and one farmer's ledger |
-| `GET /reports/dashboard?period=&day=` | Manager | `day`, `week` or `season` |
-| `GET /payroll?first_day=&last_day=` | Manager | |
+| `GET /reports/dashboard?period=&day=` | Office | `day`, `week` or `season` |
+| `GET /payroll?first_day=&last_day=` | Office | |
 | `/member3/*` | Office | Member 3's routes as written |
 
-"Office" is staff, manager or owner. "Manager" is manager or owner.
+"Office" is staff or owner.
 
 ## Member 1: admin pages
 
@@ -58,7 +58,7 @@ Every error has the same shape:
 2. Post `draft` unchanged to `/bookings`. It returns the ID.
 3. Highlight `missing_fields`. These are empty **or doubtful**. To clear one, include it in the verify request, even if its value is right.
 4. Show `proposals` and `deferred` from `/scheduling/generate`. Confirm proposals from the top down.
-5. On `PRIORITY_REASON_REQUIRED`, ask the manager why they are skipping the queue and resend with `priority_reason`.
+5. On `PRIORITY_REASON_REQUIRED`, ask staff why they are skipping the queue and resend with `priority_reason`.
 6. On `EXCLUSION_DECISION_REQUIRED`, ask how many stuck minutes to exclude and resend with `approved_excluded_minutes`.
 
 ## Member 3: AI and scheduling

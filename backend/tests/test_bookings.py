@@ -66,10 +66,10 @@ def test_bad_drafts_are_refused(staff):
     assert error(post(acres=5)) == (422, "INVALID_REQUEST")
 
 
-def test_access(anonymous, staff):
+def test_access(anonymous, operator):
     assert error(anonymous.get("/api/bookings")) == (401, "NOT_SIGNED_IN")
     assert error(anonymous.post("/api/member3/fuel", json={})) == (401, "NOT_SIGNED_IN")
-    assert error(staff.get("/api/reports/dashboard")) == (403, "FORBIDDEN")
+    assert error(operator.get("/api/reports/dashboard")) == (403, "FORBIDDEN")
 
 
 @pytest.fixture

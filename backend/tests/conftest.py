@@ -74,8 +74,8 @@ def staff():
 
 
 @pytest.fixture
-def manager():
-    return _client("manager")
+def operator():
+    return _client("operator")
 
 
 @pytest.fixture

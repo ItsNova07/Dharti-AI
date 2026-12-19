@@ -4,7 +4,7 @@ Its model is one machine with one continuous free window. Before calling it, we
 pair each machine with an attachment and an operator for the rest of the day, so
 no rotavator or driver can be promised twice. Nothing here writes to the database.
 
-A machine gets one service per call. After a manager confirms those slots,
+A machine gets one service per call. After staff confirm those slots,
 generating again can pair it with a different attachment.
 """
 
@@ -296,7 +296,7 @@ def build_schedule(
                 ),
             }
         )
-    # Queue order, so a manager confirming from the top never skips anyone.
+    # Queue order, so staff confirming from the top never skips anyone.
     proposals.sort(key=lambda p: p["queue_position"])
     deferred |= result["deferred"]
     return {
