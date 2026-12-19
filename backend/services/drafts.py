@@ -10,6 +10,7 @@ from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+import clock
 from clock import IST
 from models import Farmer, Field
 from models.enums import Service
@@ -22,7 +23,7 @@ SERVICE_WORDS: dict[Service, tuple[str, ...]] = {
     Service.SEED_DRILL: ("seed drill", "seeddrill", "सीड ड्रिल", "सीडड्रिल"),
     Service.HARVESTER: ("harvester", "combine", "हार्वेस्टर", "कंबाइन"),
 }
-# The AI returns a date but no time. Staff confirm this suggestion.
+# Used when the farmer gives a day but no clear time. Staff confirm this suggestion.
 SUGGESTED_TIME = time(9)
 
 
@@ -63,9 +64,13 @@ def to_booking_draft(db: Session, result: dict) -> VoiceDraftOut:
     farmer = _farmer(db, heard.phone, heard.farmer)
     field = _field(db, farmer, heard.village)
     start = None
+    time_is_certain = False
     if heard.service_date:
         day = date.fromisoformat(heard.service_date)
-        start = datetime.combine(day, SUGGESTED_TIME, IST)
+        spoken = time.fromisoformat(heard.service_time) if heard.service_time else None
+        start = datetime.combine(day, spoken or SUGGESTED_TIME, IST)
+        # A time that has already passed today was probably misheard.
+        time_is_certain = spoken is not None and start > clock.now()
     details = {
         "farmer_id": farmer.id if farmer else None,
         "field_id": field.id if field else None,
@@ -81,7 +86,7 @@ def to_booking_draft(db: Session, result: dict) -> VoiceDraftOut:
         for problem in exc.errors():
             details[problem["loc"][0]] = None
     missing = [name for name in DETAIL_FIELDS if details[name] is None]
-    if start:
+    if start and not time_is_certain:
         missing.append("requested_start")
     if field and heard.village and field.village.casefold() != heard.village.casefold():
         # Same place in another script, or a different place: staff decide.

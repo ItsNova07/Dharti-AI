@@ -15,7 +15,7 @@ from models.enums import BookingStatus, ReservationStatus
 from models.field_report import FieldReport
 from schemas.common import AwareDatetime, EventId, In
 from services.bookings import lock_booking, log_event
-from services.field_jobs import Readings, confirm_work, record_work
+from services.field_jobs import Readings, check_finish, confirm_work, record_work
 
 router = APIRouter(tags=["field reports"])
 
@@ -65,6 +65,8 @@ def submit_report(job_id: str, body: ReportIn, db: Db, operator: CurrentOperator
     minutes = (body.ends_at - body.starts_at).total_seconds() / 60
     if not 0 < minutes <= 1440 or body.stuck_minutes > minutes:
         raise ApiError(422, "INVALID_TIMES", "Check the work period and stuck time")
+    # Checked now, so an accepted report can always be completed by the office.
+    check_finish(body.ends_at, slot)
     if body.outcome == "NEEDS_REVIEW" and not body.notes.strip():
         raise ApiError(422, "NOTES_REQUIRED", "Describe the issue for office review")
     if body.photo and not body.photo.startswith(("data:image/jpeg;base64,", "data:image/png;base64,", "data:image/webp;base64,")):

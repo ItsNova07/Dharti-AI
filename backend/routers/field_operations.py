@@ -12,7 +12,8 @@ from models import MaintenanceWindow
 from models.field_operations import FuelFill, ToolItem, ToolRental
 from schemas.common import AwareDatetime, EventId, In, Text
 from services.field_records import (
-    checkout_tool, record_fuel, report_breakdown, return_tool, schedule_service,
+    checkout_tool, record_fuel, report_breakdown, require_breakdown_assignment,
+    require_fuel_assignment, return_tool, schedule_service,
 )
 
 router = APIRouter(tags=["field operations"])
@@ -60,7 +61,8 @@ def columns(row):
 
 
 @router.post("/diesel", status_code=201)
-def add_fuel(body: FuelIn, db: Db, _: CurrentOperator) -> dict:
+def add_fuel(body: FuelIn, db: Db, operator: CurrentOperator) -> dict:
+    require_fuel_assignment(db, operator.id, body.machine_id, body.booking_id)
     values = body.model_dump()
     values["event_id"] = values.pop("event_id")
     row = record_fuel(db, **values)
@@ -78,6 +80,7 @@ def fuel_history(db: Db, _: OfficeUser, machine_id: str | None = None) -> list[d
 
 @router.post("/breakdowns", status_code=201)
 def breakdown(body: BreakdownIn, db: Db, operator: CurrentOperator) -> dict:
+    require_breakdown_assignment(db, operator.id, body.machine_id)
     affected = report_breakdown(db, body.machine_id, body.reason, operator)
     db.commit()
     return {"machine_id": body.machine_id, "affected_booking_ids": affected}
