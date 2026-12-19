@@ -10,6 +10,7 @@ from config import get_settings
 from database import Db
 from errors import install_error_handlers
 from routers import billing, bookings, callbacks, farmers, machines, reports, schedules
+from routers import field_jobs, field_reports, field_operations
 
 app = FastAPI(title="Krishora AI")
 app.add_middleware(
@@ -32,7 +33,7 @@ def health(db: Db):
     return {"status": "ok", "database": "up"}
 
 
-for module in (bookings, callbacks, farmers, machines, schedules, billing, reports):
+for module in (bookings, callbacks, farmers, machines, schedules, billing, reports, field_jobs, field_reports, field_operations):
     api.include_router(module.router)
 
 # Member 3's own routes have no user sign-in, so it is added here.
@@ -44,6 +45,4 @@ api.include_router(
 # Sign-in replaces the shared key that member3.py asks for when it runs alone.
 app.dependency_overrides[member3.authorize] = lambda: None
 
-# Member 4: import field_jobs, diesel, maintenance and tools, then add them to the
-# loop above.
 app.include_router(api)
