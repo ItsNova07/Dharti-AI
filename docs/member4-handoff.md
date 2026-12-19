@@ -34,3 +34,15 @@ latest versions. Keep App.jsx, main.jsx, shared styles and backend files intact.
   and UI integration. Server-side deduplication is still required.
 - Unit tests cover these helpers. Database persistence and end-to-end
   integration remain pending.
+
+## Field-job lifecycle service
+
+`backend/services/field_jobs.py` records readings and completes confirmed
+work using the shared booking lifecycle. The caller owns the transaction and
+must establish the actor and confirmation before calling the service.
+Retries with matching readings return the existing record.
+
+This service targets the `develop` JobRecord schema with `area_acres` and
+the corresponding migration. It is not yet exposed as an API. Photo storage,
+live UI submission, and integration testing against PostgreSQL remain pending.
+Unit tests use mocked sessions.
