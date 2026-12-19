@@ -9,7 +9,7 @@ from auth import require_role
 from config import get_settings
 from database import Db
 from errors import install_error_handlers
-from routers import billing, bookings, callbacks, farmers, machines, reports, schedules
+from routers import billing, bookings, callbacks, farmers, machines, people, reports, schedules
 from routers import field_jobs, field_reports, field_operations
 
 app = FastAPI(title="Krishora AI")
@@ -33,7 +33,7 @@ def health(db: Db):
     return {"status": "ok", "database": "up"}
 
 
-for module in (bookings, callbacks, farmers, machines, schedules, billing, reports, field_jobs, field_reports, field_operations):
+for module in (bookings, callbacks, farmers, machines, people, schedules, billing, reports, field_jobs, field_reports, field_operations):
     api.include_router(module.router)
 
 # Member 3's own routes have no user sign-in, so it is added here.

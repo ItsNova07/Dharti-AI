@@ -35,6 +35,12 @@ Every error has the same shape:
 | `GET /machines`, `/attachments`, `/operators` | Office | |
 | `GET /me` | Any role | Role, and the linked operator if there is one |
 | `PUT /operators/{id}/login` | Owner | `{"user_id": "<Supabase user ID>"}`. Null removes the link |
+| `POST /operators` | Owner | `name`, `phone`, `shift_start`, `shift_end` (India time, `"08:00"`) and optional `hourly_wage_paise` |
+| `PATCH /operators/{id}` | Owner | Only changed fields. `{"active": false}` when they leave. 409 `OPERATOR_HAS_JOBS` if confirmed jobs need a new slot. Ask the owner, then resend with `"reschedule_jobs": true` and plan them with `/scheduling/recover` |
+| `POST /operators/{id}/invite` | Owner, real login | `{"email": "..."}`. Emails an invitation and links the login |
+| `GET /staff` | Owner, real login | Owners and staff: `user_id`, `email`, `role`, `active`, `last_sign_in_at` |
+| `POST /staff` | Owner, real login | `{"email": "..."}`. Emails an invitation, or gives the staff role to a confirmed account that has none |
+| `PATCH /staff/{user_id}` | Owner, real login | `{"active": false}` blocks a staff login, `true` restores it |
 | `POST /ai/voice-booking` | Office | Multipart `audio` |
 | `POST /ai/text-booking` | Office | `{"text": "..."}` |
 | `POST /bookings`, `GET /bookings?status=`, `GET /bookings/{id}` | Office | |
