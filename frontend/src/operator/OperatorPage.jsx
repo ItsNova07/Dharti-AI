@@ -113,6 +113,7 @@ export default function OperatorPage() {
     <header className="operator-header">
       <div className="operator-brand"><span className="brand-mark">K</span> Krishora AI</div>
       <span className="operator-badge">Operator workspace</span>
+      <button className="signout-button" onClick={handleSignOut}>Sign out</button>
     </header>
     {operations ? <><button onClick={() => setOperations(false)}>Back to assignments</button><FieldOperations/></> : selected ? <InspectionForm key={selected.id} record={selected}
       onClose={() => setSelected(null)} onSave={saveInspection}/> :
