@@ -15,7 +15,7 @@ from fastapi import Depends, Header
 from config import Settings, get_settings
 from errors import ApiError
 
-ROLES = ("owner", "manager", "staff", "operator")
+ROLES = ("owner", "staff", "operator")
 
 
 @dataclass(frozen=True)
@@ -75,5 +75,4 @@ def require_role(*allowed: str):
 
 
 SignedIn = Annotated[User, Depends(current_user)]
-OfficeUser = Annotated[User, Depends(require_role("owner", "manager", "staff"))]
-ManagerUser = Annotated[User, Depends(require_role("owner", "manager"))]
+OfficeUser = Annotated[User, Depends(require_role("owner", "staff"))]

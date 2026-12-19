@@ -28,7 +28,7 @@ router = APIRouter(tags=["billing"])
 
 
 def _approved_exclusion(
-    body: InvoiceIn, job: JobRecord, user: User, manager_limit: int
+    body: InvoiceIn, job: JobRecord, user: User, staff_limit: int
 ) -> int:
     """Return the minutes to exclude, or say which approval is missing."""
     excluded = body.approved_excluded_minutes
@@ -53,9 +53,7 @@ def _approved_exclusion(
         raise ApiError(
             422, "DISCOUNT_REASON_REQUIRED", "Give a reason", ["discount_reason"]
         )
-    if (excluded or body.discount_paise) and user.role == "staff":
-        raise ApiError(403, "MANAGER_REQUIRED", "A manager must approve reductions")
-    if body.discount_paise > manager_limit and user.role != "owner":
+    if body.discount_paise > staff_limit and user.role != "owner":
         raise ApiError(403, "OWNER_REQUIRED", "Only the owner can approve this discount")
     return excluded
 

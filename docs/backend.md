@@ -22,13 +22,13 @@ Swagger is at http://localhost:8000/docs.
 
 ## Sign-in
 
-**Demo:** with `DEMO_MODE=true`, send the header `X-Demo-Role: owner`, `manager`, `staff` or `operator`. Anyone who can reach the server can pick any role, so use this on your own computer only.
+**Demo:** with `DEMO_MODE=true`, send the header `X-Demo-Role: owner`, `staff` or `operator`. Anyone who can reach the server can pick any role, so use this on your own computer only.
 
 **Real:** send `Authorization: Bearer <Supabase access token>`. Set each user's role in `app_metadata`, for example in the Supabase SQL editor:
 
 ```sql
 update auth.users
-set raw_app_meta_data = raw_app_meta_data || '{"role": "manager"}'
+set raw_app_meta_data = raw_app_meta_data || '{"role": "staff"}'
 where email = 'PERSON@EXAMPLE.COM';
 ```
 
