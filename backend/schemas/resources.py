@@ -57,9 +57,11 @@ class AttachmentOut(Out):
 class OperatorOut(Out):
     id: str
     name: str
+    phone: str
     shift_start: time
     shift_end: time
     active: bool
+    hourly_wage_paise: int | None
     # Null until the owner links a sign-in.
     user_id: str | None
 

@@ -2,7 +2,7 @@ from datetime import date, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
-from sqlalchemy import select, update
+from sqlalchemy import and_, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -201,18 +201,38 @@ def confirm_schedule(body: ConfirmSchedule, db: Db, user: OfficeUser) -> Reserva
             ["priority_reason"],
         )
 
-    # A displaced booking may still hold its old slot.
+    leaves = body.starts_at - timedelta(minutes=body.travel_minutes)
+    # Displaced bookings still hold old slots they can no longer use. Release this
+    # booking's own, and any other that is in the way.
+    same_resource = [
+        Reservation.machine_id == machine.id,
+        Reservation.operator_id == operator.id,
+    ]
+    if attachment:
+        same_resource.append(Reservation.attachment_id == attachment.id)
+    in_the_way = and_(
+        Reservation.status == ReservationStatus.ACTIVE,
+        Reservation.booking_id.in_(
+            select(Booking.id).where(
+                Booking.status == BookingStatus.RESCHEDULE_REQUIRED
+            )
+        ),
+        or_(*same_resource),
+        Reservation.blocked_from < body.ends_at,
+        Reservation.ends_at > leaves,
+    )
     db.execute(
         update(Reservation)
-        .where(Reservation.booking_id == booking.id)
+        .where(or_(Reservation.booking_id == booking.id, in_the_way))
         .values(status=ReservationStatus.CANCELLED)
+        .execution_options(synchronize_session=False)
     )
     reservation = Reservation(
         booking_id=booking.id,
         machine_id=machine.id,
         attachment_id=attachment.id if attachment else None,
         operator_id=operator.id,
-        blocked_from=body.starts_at - timedelta(minutes=body.travel_minutes),
+        blocked_from=leaves,
         starts_at=body.starts_at,
         ends_at=body.ends_at,
         confirmed_by=user.id,

@@ -10,7 +10,7 @@ from uuid import UUID
 from PIL import Image, ImageOps
 import os
 from statistics import median
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo
 
@@ -47,6 +47,7 @@ class Draft(Input):
     equipment: str | None
     acres: float | None
     service_date: str | None
+    service_time: str | None
     phone: str | None
 
 
@@ -95,7 +96,11 @@ def draft(message: Message):
         data. Use null for missing or ambiguous values. Only record explicit acres.
         Preserve phone digits. Do not invent facts. Bookings are for the future:
         कल (kal) means tomorrow, {today + timedelta(days=1)}, and परसों (parson) means
-        {today + timedelta(days=2)}. If no day is mentioned, service_date is null.""", message.text)
+        {today + timedelta(days=2)}. If no day is mentioned, service_date is null.
+        service_time is the spoken start time as 24-hour HH:MM: सुबह नौ बजे is 09:00,
+        दोपहर ढाई बजे is 14:30 and शाम साढ़े चार बजे is 16:30. It is null if no clock
+        time is said, as in कल सुबह, or if morning or evening is unclear, as in
+        दो बजे. Never put a time in service_date.""", message.text)
     if booking.acres is not None and booking.acres <= 0:
         booking.acres = None
     if booking.service_date:
@@ -105,6 +110,11 @@ def draft(message: Message):
             booking.service_date = day.isoformat() if day >= today else None
         except ValueError:
             booking.service_date = None
+    if booking.service_time:
+        try:
+            booking.service_time = time.fromisoformat(booking.service_time).strftime("%H:%M")
+        except ValueError:
+            booking.service_time = None
     missing = [key for key, value in booking.model_dump().items() if not value]
     return {"status": "needs_review", "booking": booking, "missing": missing,
             "transcript": message.text}
@@ -176,24 +186,31 @@ class Plan(Input):
 
 
 def wet_jobs(plan):
+    """Return the jobs to hold back for rain, and those whose weather is unknown."""
     if plan.mode == "demo":
-        return plan.demo_wet_jobs
+        return plan.demo_wet_jobs, set()
     if not any(m.id not in plan.broken for m in plan.machines):
-        return set()
+        return set(), set()
     wet = set()
+    unchecked = {job.id for job in plan.jobs if job.rain_sensitive}
     for job in plan.jobs:
         if not job.rain_sensitive:
             continue
-        forecast = request_data("https://api.open-meteo.com/v1/forecast", params={
-            "latitude": job.lat, "longitude": job.lon, "timezone": "Asia/Kolkata",
-            "daily": "precipitation_probability_max", "start_date": str(plan.day),
-            "end_date": str(plan.day)})
-        probability = forecast["daily"]["precipitation_probability_max"][0]
-        if not 0 <= probability <= 100:
-            raise ValueError()
+        try:
+            forecast = request_data("https://api.open-meteo.com/v1/forecast", params={
+                "latitude": job.lat, "longitude": job.lon, "timezone": "Asia/Kolkata",
+                "daily": "precipitation_probability_max", "start_date": str(plan.day),
+                "end_date": str(plan.day)})
+            probability = forecast["daily"]["precipitation_probability_max"][0]
+            if not 0 <= probability <= 100:
+                raise ValueError()
+        except (HTTPException, KeyError, IndexError, ValueError, TypeError):
+            # Do not wait for the same failure on every remaining job.
+            break
+        unchecked.remove(job.id)
         if probability >= plan.rain_threshold:
             wet.add(job.id)
-    return wet
+    return wet, unchecked
 
 
 def travel_times(points, mode):
@@ -212,7 +229,7 @@ def travel_times(points, mode):
 def schedule(plan: Plan):
     machines = [m for m in plan.machines if m.id not in plan.broken]
     try:
-        wet = wet_jobs(plan)
+        wet, unchecked = wet_jobs(plan)
         times = travel_times(plan.jobs + machines, plan.mode) if machines and plan.jobs else []
         if any(value < 0 for row in times for value in row):
             raise ValueError()
@@ -222,10 +239,10 @@ def schedule(plan: Plan):
         if machines and plan.jobs and not times:
             raise ValueError()
     except (KeyError, IndexError, ValueError, TypeError, OverflowError) as exc:
-        raise HTTPException(502, "Invalid forecast or route matrix") from exc
+        raise HTTPException(502, "Invalid route matrix") from exc
 
     if cp_model is None:
-        return greedy(plan, machines, times, wet)
+        return greedy(plan, machines, times, wet) | {"weather_unchecked": sorted(unchecked)}
     model = cp_model.CpModel()
     starts = [model.new_int_var(0, 1440, job.id) for job in plan.jobs]
     choices = [[] for job in plan.jobs]
@@ -288,7 +305,8 @@ def schedule(plan: Plan):
             reason = "no working machine"
         deferred[job.id] = reason
     return dict(day=plan.day, mode=plan.mode, solver="CP-SAT", optimal=status == cp_model.OPTIMAL,
-                scheduled=sorted(scheduled, key=lambda row: row["start"]), deferred=deferred)
+                scheduled=sorted(scheduled, key=lambda row: row["start"]), deferred=deferred,
+                weather_unchecked=sorted(unchecked))
 
 
 def greedy(plan, machines, times, wet):

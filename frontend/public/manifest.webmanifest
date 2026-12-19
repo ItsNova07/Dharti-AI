@@ -1,0 +1,10 @@
+{
+  "name": "Krishora Field Operations",
+  "short_name": "Krishora",
+  "start_url": "/operator",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f3f5ec",
+  "theme_color": "#24412a",
+  "icons": [{"src": "/field-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}]
+}
