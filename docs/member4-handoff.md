@@ -46,3 +46,8 @@ This service targets the `develop` JobRecord schema with `area_acres` and
 the corresponding migration. It is not yet exposed as an API. Photo storage,
 live UI submission, and integration testing against PostgreSQL remain pending.
 Unit tests use mocked sessions.
+
+The field-job service also includes a day-based assignment query using the
+shared JobOut shape. The frontend has a JobOut-to-card adapter. Neither is
+wired to a live route yet. The operator form still needs the team's agreed
+measurement fields and submission mapping.

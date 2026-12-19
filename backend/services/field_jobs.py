@@ -94,3 +94,47 @@ def confirm_work(db: Session, booking_id: str, actor: Any) -> None:
     booking.status = BookingStatus.COMPLETED
     log_event(db, booking, "WORK_CONFIRMED", actor)
     db.flush()
+
+
+def assigned_jobs(db: Session, operator_id: str, day) -> list:
+    """Build the day's field-work summaries from the shared booking records."""
+    from datetime import datetime, time, timedelta
+
+    from clock import IST
+    from models import Booking, Invoice
+    from schemas.billing import JobOut
+
+    start = datetime.combine(day, time.min, tzinfo=IST)
+    end = start + timedelta(days=1)
+    rows = db.execute(
+        select(Booking, Reservation, JobRecord, Invoice.excluded_minutes)
+        .join(Reservation, Reservation.booking_id == Booking.id)
+        .outerjoin(JobRecord, JobRecord.booking_id == Booking.id)
+        .outerjoin(Invoice, Invoice.booking_id == Booking.id)
+        .where(
+            Reservation.operator_id == operator_id,
+            Reservation.status == ReservationStatus.ACTIVE,
+            Reservation.starts_at >= start,
+            Reservation.starts_at < end,
+            Booking.status.not_in([BookingStatus.CANCELLED, BookingStatus.RESCHEDULE_REQUIRED]),
+        )
+        .order_by(Reservation.starts_at, Booking.id)
+    )
+    jobs = []
+    for booking, slot, record, excluded in rows:
+        readings = {} if record is None else {
+            "meter_start": record.meter_start,
+            "meter_end": record.meter_end,
+            "stuck_minutes": record.stuck_minutes,
+            "worked_acres": record.area_acres,
+            "finished_at": record.finished_at,
+        }
+        jobs.append(JobOut(
+            job_id=booking.id, farmer_id=booking.farmer_id, village=booking.village,
+            service=booking.service, booked_acres=booking.area_acres,
+            status=booking.status, machine_id=slot.machine_id,
+            attachment_id=slot.attachment_id, operator_id=slot.operator_id,
+            starts_at=slot.starts_at, ends_at=slot.ends_at, scheduled_at=slot.created_at,
+            excluded_minutes=excluded, **readings,
+        ))
+    return jobs

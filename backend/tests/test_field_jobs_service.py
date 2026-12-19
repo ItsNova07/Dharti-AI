@@ -56,3 +56,13 @@ class FieldJobServiceTests(TestCase):
         with self.assertRaises(ApiError) as error:
             record_work(db, "B1", sample(stuck_minutes=20), None)
         self.assertEqual(error.exception.status, 409)
+
+
+class AssignedJobsTests(TestCase):
+    def test_empty_day(self):
+        from datetime import date
+        from services.field_jobs import assigned_jobs
+        db = MagicMock()
+        db.execute.return_value = []
+        self.assertEqual(assigned_jobs(db, "OP1", date(2027, 1, 7)), [])
+        db.execute.assert_called_once()
