@@ -1,0 +1,69 @@
+from datetime import time
+
+from pydantic import Field
+
+from models.enums import AttachmentType, MachineType, ResourceStatus
+from schemas.common import Acres, In, IstTime, Number, Out, Phone, Text
+
+
+class FieldIn(In):
+    name: Text
+    village: Text
+    area_acres: Acres
+    lat: float | None = Field(default=None, ge=-90, le=90)
+    lon: float | None = Field(default=None, ge=-180, le=180)
+
+
+class FarmerIn(In):
+    name: Text
+    phone: Phone
+    village: Text
+
+
+class FieldOut(Out):
+    id: str
+    farmer_id: str
+    name: str
+    village: str
+    area_acres: Number
+    lat: float | None
+    lon: float | None
+
+
+class FarmerOut(Out):
+    id: str
+    name: str
+    phone: str
+    village: str
+    fields: list[FieldOut]
+
+
+class MachineOut(Out):
+    id: str
+    name: str
+    type: MachineType
+    home_village: str
+    status: ResourceStatus
+
+
+class AttachmentOut(Out):
+    id: str
+    name: str
+    type: AttachmentType
+    status: ResourceStatus
+
+
+class OperatorOut(Out):
+    id: str
+    name: str
+    shift_start: time
+    shift_end: time
+    active: bool
+
+
+class SmsOut(Out):
+    id: str
+    booking_id: str
+    phone: str
+    body: str
+    created_at: IstTime

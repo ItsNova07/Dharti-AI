@@ -1,0 +1,248 @@
+from decimal import Decimal
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Response
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+
+from auth import OfficeUser, User
+from config import Settings, get_settings
+from database import Db
+from errors import ApiError
+from models import Farmer, Invoice, JobRecord, Payment
+from models.enums import BillingUnit, BookingStatus
+from schemas.billing import (
+    DueOut,
+    InvoiceIn,
+    InvoiceOut,
+    KhataEntry,
+    KhataOut,
+    PaymentIn,
+    PaymentOut,
+    PaymentResult,
+)
+from services.billing import RATES, describe_invoice, dues_query, to_paise
+from services.bookings import lock_booking, log_event, queue_sms
+
+router = APIRouter(tags=["billing"])
+
+
+def _approved_exclusion(
+    body: InvoiceIn, job: JobRecord, user: User, manager_limit: int
+) -> int:
+    """Return the minutes to exclude, or say which approval is missing."""
+    excluded = body.approved_excluded_minutes
+    if excluded is None:
+        if job.stuck_minutes:
+            raise ApiError(
+                422,
+                "EXCLUSION_DECISION_REQUIRED",
+                f"Operator reported {job.stuck_minutes} stuck minutes. "
+                "Say how many to exclude.",
+                ["approved_excluded_minutes"],
+            )
+        excluded = 0
+    if excluded > job.stuck_minutes:
+        raise ApiError(
+            422,
+            "EXCLUSION_TOO_LARGE",
+            f"Only {job.stuck_minutes} stuck minutes were recorded",
+            ["approved_excluded_minutes"],
+        )
+    if body.discount_paise and not body.discount_reason:
+        raise ApiError(
+            422, "DISCOUNT_REASON_REQUIRED", "Give a reason", ["discount_reason"]
+        )
+    if (excluded or body.discount_paise) and user.role == "staff":
+        raise ApiError(403, "MANAGER_REQUIRED", "A manager must approve reductions")
+    if body.discount_paise > manager_limit and user.role != "owner":
+        raise ApiError(403, "OWNER_REQUIRED", "Only the owner can approve this discount")
+    return excluded
+
+
+@router.post("/jobs/{job_id}/invoice", status_code=201)
+def issue_invoice(
+    job_id: str,
+    body: InvoiceIn,
+    db: Db,
+    user: OfficeUser,
+    settings: Annotated[Settings, Depends(get_settings)],
+    response: Response,
+) -> InvoiceOut:
+    """Issue the one invoice for a confirmed job. A job ID is its booking ID."""
+    booking = lock_booking(db, job_id)
+    existing = db.scalar(select(Invoice).where(Invoice.booking_id == booking.id))
+    if existing:
+        if (existing.discount_paise, existing.excluded_minutes) != (
+            body.discount_paise,
+            body.approved_excluded_minutes or 0,
+        ):
+            raise ApiError(
+                409, "INVOICE_EXISTS", f"Already billed on invoice {existing.id}"
+            )
+        response.status_code = 200
+        return describe_invoice(db, existing)
+    if booking.status != BookingStatus.COMPLETED:
+        raise ApiError(409, "NOT_CONFIRMED", f"Job is {booking.status}, not COMPLETED")
+    job = db.get(JobRecord, booking.id)
+    if job is None:
+        raise ApiError(409, "NO_JOB_RECORD", "The operator's readings are missing")
+
+    excluded = _approved_exclusion(
+        body, job, user, settings.manager_discount_limit_paise
+    )
+    unit, rate = RATES[booking.service]
+    if unit == BillingUnit.HOUR:
+        minutes = (job.meter_end - job.meter_start) * 60 - excluded
+        if minutes <= 0:
+            raise ApiError(422, "NOTHING_TO_BILL", "Excluded time covers all the work")
+        quantity, gross = minutes / 60, to_paise(minutes * rate / Decimal(60))
+    else:
+        quantity, gross = booking.area_acres, to_paise(booking.area_acres * rate)
+    if body.discount_paise > gross:
+        raise ApiError(
+            422, "DISCOUNT_TOO_LARGE", "Discount exceeds the bill", ["discount_paise"]
+        )
+
+    invoice = Invoice(
+        booking_id=booking.id,
+        farmer_id=booking.farmer_id,
+        unit=unit,
+        quantity=round(quantity, 4),
+        rate_paise=rate,
+        excluded_minutes=excluded,
+        gross_paise=gross,
+        discount_paise=body.discount_paise,
+        discount_reason=body.discount_reason,
+        total_paise=gross - body.discount_paise,
+        issued_by=user.id,
+    )
+    db.add(invoice)
+    db.flush()
+    log_event(
+        db,
+        booking,
+        "INVOICED",
+        user,
+        body.discount_reason,
+        {
+            "invoice_id": invoice.id,
+            "discount_paise": body.discount_paise,
+            "excluded_minutes": excluded,
+            "approver_role": user.role,
+        },
+    )
+    queue_sms(
+        db,
+        booking,
+        f"कृषोरा: बुकिंग {booking.id} का बिल ₹{invoice.total_paise / 100:,.2f} है।",
+    )
+    db.commit()
+    return describe_invoice(db, invoice)
+
+
+@router.get("/invoices/{invoice_id}")
+def get_invoice(invoice_id: str, db: Db, _: OfficeUser) -> InvoiceOut:
+    invoice = db.get(Invoice, invoice_id)
+    if invoice is None:
+        raise ApiError(404, "INVOICE_NOT_FOUND", f"No invoice {invoice_id}")
+    return describe_invoice(db, invoice)
+
+
+def _event_reused() -> ApiError:
+    return ApiError(
+        409, "EVENT_REUSED", "This event ID was used for another payment"
+    )
+
+
+@router.post("/payments", status_code=201)
+def record_payment(
+    body: PaymentIn, db: Db, user: OfficeUser, response: Response
+) -> PaymentResult:
+    """Record money already received. Retrying the same event never adds it twice."""
+    # Locking the invoice makes simultaneous payments take turns, so none overpays.
+    invoice = db.get(Invoice, body.invoice_id, with_for_update=True)
+    if invoice is None:
+        raise ApiError(422, "UNKNOWN_INVOICE", "No such invoice", ["invoice_id"])
+    earlier = db.scalar(
+        select(Payment).where(Payment.client_event_id == body.client_event_id)
+    )
+    if earlier:
+        if (earlier.invoice_id, earlier.amount_paise, earlier.method) != (
+            body.invoice_id,
+            body.amount_paise,
+            body.method,
+        ):
+            raise _event_reused()
+        response.status_code = 200
+        return PaymentResult(
+            payment=PaymentOut.model_validate(earlier),
+            invoice=describe_invoice(db, invoice),
+        )
+    owed = describe_invoice(db, invoice).outstanding_paise
+    if body.amount_paise > owed:
+        raise ApiError(
+            409, "OVERPAYMENT", f"Only {owed} paise is outstanding", ["amount_paise"]
+        )
+    payment = Payment(**body.model_dump(), received_by=user.id)
+    db.add(payment)
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        # Another invoice used this event ID at the same moment.
+        db.rollback()
+        raise _event_reused() from exc
+    return PaymentResult(
+        payment=PaymentOut.model_validate(payment),
+        invoice=describe_invoice(db, invoice),
+    )
+
+
+@router.get("/khata")
+def list_dues(db: Db, _: OfficeUser, village: str | None = None) -> list[DueOut]:
+    """Farmers who still owe money, largest balance first."""
+    query = dues_query()
+    if village:
+        query = query.where(Farmer.village == village)
+    return [
+        DueOut(
+            farmer_id=farmer.id,
+            name=farmer.name,
+            phone=farmer.phone,
+            village=farmer.village,
+            outstanding_paise=owed,
+        )
+        for farmer, owed in db.execute(query)
+    ]
+
+
+@router.get("/khata/{farmer_id}")
+def farmer_khata(farmer_id: str, db: Db, _: OfficeUser) -> KhataOut:
+    farmer = db.get(Farmer, farmer_id)
+    if farmer is None:
+        raise ApiError(404, "FARMER_NOT_FOUND", f"No farmer {farmer_id}")
+    invoices = db.scalars(select(Invoice).where(Invoice.farmer_id == farmer_id))
+    payments = db.scalars(
+        select(Payment).join(Invoice).where(Invoice.farmer_id == farmer_id)
+    )
+    lines = [(i.issued_at, "INVOICE", i.id, i.total_paise) for i in invoices]
+    lines += [(p.received_at, "PAYMENT", p.id, -p.amount_paise) for p in payments]
+    balance, entries = 0, []
+    for at, kind, reference, amount in sorted(lines):
+        balance += amount
+        entries.append(
+            KhataEntry(
+                at=at,
+                kind=kind,
+                reference_id=reference,
+                amount_paise=amount,
+                balance_paise=balance,
+            )
+        )
+    return KhataOut(
+        farmer_id=farmer.id,
+        name=farmer.name,
+        village=farmer.village,
+        balance_paise=balance,
+        entries=entries,
+    )

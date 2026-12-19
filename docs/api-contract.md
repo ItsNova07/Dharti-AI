@@ -1,0 +1,102 @@
+# API contract
+
+All routes start with `/api`. Swagger at `/docs` has every field. This page covers what Swagger can't.
+
+## Conventions
+
+- IDs are strings. A **job ID is the booking ID**.
+- Money is integer paise. Durations are minutes. Land is acres.
+- Send timestamps with an offset. Responses use `+05:30`.
+- Unknown field names are rejected.
+- `client_event_id` is made by the client, 8 to 100 characters. Reuse it when retrying. A first save returns 201, or the same record on a retry.
+
+Every error has the same shape:
+
+```json
+{"error": {"code": "SCHEDULE_CONFLICT", "message": "Tractor 1 is out of service", "fields": ["machine_id"]}}
+```
+
+| Status | Meaning | What the client should do |
+| --- | --- | --- |
+| 401 | Not signed in | Show sign-in |
+| 403 | Role not allowed | Ask a manager or the owner |
+| 409 | Something changed | Refresh, then try again |
+| 422 | Input problem | Highlight `fields` |
+
+## Routes
+
+| Route | Who | Notes |
+| --- | --- | --- |
+| `GET /health` | Anyone | 503 if the database is down |
+| `POST /callbacks` | Any role | `phone`, `client_event_id`. Never touches a job |
+| `GET /callbacks`, `POST /callbacks/{id}/done` | Office | |
+| `GET /sms?phone=` | Office | Simulated messages only |
+| `GET /farmers`, `POST /farmers`, `POST /farmers/{id}/fields` | Office | A phone can match several farmers |
+| `GET /machines`, `/attachments`, `/operators` | Office | |
+| `POST /ai/voice-booking` | Office | Multipart `audio` |
+| `POST /ai/text-booking` | Office | `{"text": "..."}` |
+| `POST /bookings`, `GET /bookings?status=`, `GET /bookings/{id}` | Office | |
+| `GET /bookings/{id}/events` | Office | Who did what, and why |
+| `POST /bookings/{id}/verify` | Office | Send only corrected or confirmed fields |
+| `POST /bookings/{id}/cancel` | Office | Needs `reason`. Frees the slot |
+| `POST /scheduling/generate` | Office | `{"day": "2027-01-07"}` |
+| `POST /scheduling/recover` | Office | Same, only for `RESCHEDULE_REQUIRED` |
+| `POST /schedules/confirm` | Manager | Send a proposal back as received |
+| `GET /schedules?day=` | Office | |
+| `POST /jobs/{id}/invoice` | Office | Reductions need a manager |
+| `GET /invoices/{id}`, `POST /payments` | Office | |
+| `GET /khata?village=`, `GET /khata/{farmer_id}` | Office | Dues, and one farmer's ledger |
+| `GET /reports/dashboard?period=&day=` | Manager | `day`, `week` or `season` |
+| `GET /payroll?first_day=&last_day=` | Manager | |
+| `/member3/*` | Office | Member 3's routes as written |
+
+"Office" is staff, manager or owner. "Manager" is manager or owner.
+
+## Member 1: admin pages
+
+1. Post audio to `/ai/voice-booking`. Show `transcript` and `heard` beside `draft`.
+2. Post `draft` unchanged to `/bookings`. It returns the ID.
+3. Highlight `missing_fields`. These are empty **or doubtful**. To clear one, include it in the verify request, even if its value is right.
+4. Show `proposals` and `deferred` from `/scheduling/generate`. Confirm proposals from the top down.
+5. On `PRIORITY_REASON_REQUIRED`, ask the manager why they are skipping the queue and resend with `priority_reason`.
+6. On `EXCLUSION_DECISION_REQUIRED`, ask how many stuck minutes to exclude and resend with `approved_excluded_minutes`.
+
+## Member 3: AI and scheduling
+
+`backend/member3.py` is an unmodified copy of the root `member3.py`. Copy it again after changing it. The backend depends on:
+
+- `voice`, `draft`, `Message` and the keys `booking` and `transcript`
+- `Plan`, `Machine`, `Job`, `schedule` and the keys `solver`, `scheduled` and `deferred`
+
+`services/drafts.py` turns the AI's text into IDs. "Tractor" alone is left blank, because it could be rotavator or seed drill work. The AI returns no time of day, so 09:00 is suggested and flagged for staff.
+
+`services/planner.py` pairs each machine with one attachment and one operator before calling the planner. Known limits:
+
+- A machine gets one service per round. Confirm, then generate again for the next.
+- Free time before an already confirmed job is not used.
+- Moving an attachment or operator between machines is not counted as travel.
+- `MINUTES_PER_ACRE` in `models/enums.py` is a **guess**. Please confirm it.
+
+With `DEMO_MODE=true` planning uses estimated distances and no weather. Otherwise field coordinates go to Open-Meteo and OSRM. Send `"mode"` to choose.
+
+## Member 4: field operations
+
+Add your routers in `main.py`. Tables are ready in `models/`.
+
+- **Today's jobs:** read active `Reservation` rows for the operator.
+- **Link sign-in to an operator:** there is no link yet between a signed-in user and an `Operator` row. We need to agree on one.
+- **Sync:** write one `JobRecord` per booking with a unique `client_event_id`. Move the booking from `SCHEDULED` to `IN_PROGRESS`, then `AWAITING_CONFIRMATION`.
+- **Confirm:** set the booking to `COMPLETED`. Billing refuses anything else.
+- **Breakdown:** set the machine to `BREAKDOWN` and its unfinished `SCHEDULED` bookings to `RESCHEDULE_REQUIRED`. Leave their reservations alone. Confirming a replacement releases the old slot.
+- Lock the booking first with `services.bookings.lock_booking`, and record changes with `log_event`.
+
+## Status transitions
+
+| From | To | By |
+| --- | --- | --- |
+| `PENDING_VERIFICATION` | `QUEUED` | Verify |
+| `QUEUED`, `RESCHEDULE_REQUIRED` | `SCHEDULED` | Confirm schedule |
+| `SCHEDULED` | `IN_PROGRESS`, `RESCHEDULE_REQUIRED` | Member 4 |
+| `IN_PROGRESS` | `AWAITING_CONFIRMATION` | Member 4 |
+| `AWAITING_CONFIRMATION` | `COMPLETED` | Member 4 |
+| Any before `IN_PROGRESS` | `CANCELLED` | Cancel |

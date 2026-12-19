@@ -1,0 +1,8 @@
+fastapi>=0.115,<1
+uvicorn>=0.30
+httpx>=0.27,<0.29
+python-dotenv
+python-multipart
+pydantic>=2.9,<3
+tzdata
+ortools==9.15.6755
