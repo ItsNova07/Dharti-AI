@@ -9,11 +9,19 @@ export function toOperatorCard(job) {
     service: job.service,
     machine_name: job.machine_name || job.machine_id,
     scheduled_start: job.starts_at,
-    reported_start: null,
-    reported_end: null,
+    reported_start: localClock(job.starts_at),
+    reported_end: localClock(job.ends_at),
     reported_area: job.worked_acres ?? job.booked_acres,
     booking_status: job.status,
     // Booking status and inspection outcome are separate concepts.
-    inspection_status: job.status === 'COMPLETED' ? 'VERIFIED' : 'PENDING',
+    inspection_status: job.status === 'COMPLETED' ? 'VERIFIED'
+      : ['AWAITING_CONFIRMATION', 'IN_PROGRESS'].includes(job.status) ? 'SUBMITTED' : 'PENDING',
   };
+}
+
+function localClock(value) {
+  if (!value || Number.isNaN(Date.parse(value))) return null;
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+  }).format(new Date(value));
 }

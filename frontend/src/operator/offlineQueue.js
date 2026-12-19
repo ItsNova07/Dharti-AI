@@ -6,13 +6,14 @@ export function createQueue(storage) {
       if (!event.client_event_id) throw new Error('A client event ID is required');
       await storage.put(event);
     },
-    async flush(send) {
+    async flush(send, eligible = () => true) {
       if (flushing) return { sent: 0, busy: true };
       flushing = true;
       let sent = 0;
       try {
         const events = await storage.list();
         for (const event of events) {
+          if (!eligible(event)) continue;
           // Keep the original event ID on retry. The API must deduplicate it.
           await send(event);
           await storage.remove(event.client_event_id);

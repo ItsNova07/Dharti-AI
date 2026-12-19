@@ -10,6 +10,7 @@ test('maps a scheduled job without inventing field measurements', () => {
   });
   assert.equal(card.id, 'B1');
   assert.equal(card.reported_area, 5);
-  assert.equal(card.reported_start, null);
+  assert.equal(card.reported_start, '09:00');
+  assert.equal(card.reported_end, null);
   assert.equal(card.booking_status, 'SCHEDULED');
 });

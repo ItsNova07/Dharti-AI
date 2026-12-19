@@ -1,21 +1,43 @@
 import React, { useEffect, useState } from 'react';
 import './operator.css';
+import FieldOperations from './FieldOperations.jsx';
 import InspectionForm from './InspectionForm.jsx';
 import { readFindings, saveFinding } from './inspectionStore.js';
 import { formatJobTime, serviceLabel } from './jobs.js';
-import { demoOperators, demoAssignments } from './demoData.js';
+import { api } from '../services/api.js';
+import { useResource } from '../hooks/useResource.js';
+import { toOperatorCard } from './jobAdapter.js';
+import { offlineQueue } from './offlineQueue.js';
+import { reportPayload } from './reportPayload.js';
+import { newClientEventId } from '../services/api.js';
+import { useAuth } from '../auth/AuthContext.jsx';
 
-// Temporary demo profile. The shared app will supply the current operator later.
-const demoOperator = demoOperators[0];
 
 export default function OperatorPage() {
-  const [records, setRecords] = useState(demoAssignments);
+  const { user } = useAuth();
+  const cacheKey = 'krishora-assignments-' + user.email;
+  const jobs = useResource(async signal => {
+    try {
+      const data = await api.myJobs({ signal });
+      localStorage.setItem(cacheKey, JSON.stringify(data));
+      return data;
+    } catch (error) {
+      const cached = localStorage.getItem(cacheKey);
+      if (error.status === 0 && cached) return JSON.parse(cached);
+      throw error;
+    }
+  }, [cacheKey]);
+  const [records, setRecords] = useState([]);
   const [selected, setSelected] = useState(null);
+  const [operations, setOperations] = useState(false);
   const [filter, setFilter] = useState('ACTIVE');
   const [notice, setNotice] = useState('');
   const [ready, setReady] = useState(false);
   useEffect(() => {
+    if (!Array.isArray(jobs.data)) return;
     let active = true;
+    const cards = jobs.data.map(toOperatorCard);
+    setRecords(cards);
     readFindings().then(saved => {
       if (!active) return;
       setRecords(previous => previous.map(record => {
@@ -27,24 +49,53 @@ export default function OperatorPage() {
       if (active) { setNotice('Local storage is unavailable. Please reload before saving.'); setReady(false); }
     });
     return () => { active = false; };
-  }, []);
-  const assigned = records.filter(record => record.operator_id === demoOperator.id);
+  }, [jobs.data]);
+  const assigned = records;
   const visible = assigned.filter(record => {
-    if (filter === 'ACTIVE') return ['PENDING', 'DRAFT'].includes(record.inspection_status);
-    if (filter === 'HISTORY') return ['VERIFIED', 'NEEDS_REVIEW'].includes(record.inspection_status);
+    if (filter === 'ACTIVE') return ['PENDING', 'DRAFT', 'QUEUED'].includes(record.inspection_status);
+    if (filter === 'HISTORY') return ['VERIFIED', 'NEEDS_REVIEW', 'SUBMITTED'].includes(record.inspection_status);
     return true;
   }).sort((a, b) => Date.parse(a.scheduled_start) - Date.parse(b.scheduled_start));
+
+  async function sync() {
+    const ids = new Set(records.map(item => item.id + ':' + item.operator_id));
+    try {
+      const result = await offlineQueue.flush(async event => {
+        await api.submitReport(event.job_id, event.payload);
+        await saveFinding({ id: event.job_id, operator_id: event.operator_id,
+          inspection: event.finding, inspection_status: 'SUBMITTED' });
+        setRecords(previous => previous.map(item => item.id === event.job_id
+          ? { ...item, inspection: event.finding, inspection_status: 'SUBMITTED' } : item));
+      }, event => event.owner_email === user.email || (!event.owner_email && ids.has(event.job_id + ':' + event.operator_id)));
+      if (result.sent) setNotice('Findings sent to the office.');
+    } catch {
+      setNotice('Submission is waiting on this device. Retry when connected.');
+    }
+  }
+  useEffect(() => {
+    if (!ready) return;
+    const onOnline = () => { sync(); };
+    window.addEventListener('online', onOnline);
+    if (navigator.onLine) sync();
+    return () => window.removeEventListener('online', onOnline);
+  }, [ready, jobs.data]);
 
   async function saveInspection(id, result, draft) {
     if (!ready) throw new Error('Storage unavailable');
     const record = assigned.find(item => item.id === id);
     if (!record) throw new Error('Assignment unavailable');
-    const status = draft ? 'DRAFT' : result.outcome;
+    const status = draft ? 'DRAFT' : 'QUEUED';
+    if (!draft) {
+      const eventId = newClientEventId();
+      await offlineQueue.enqueue({ client_event_id: eventId, job_id: id, operator_id: record.operator_id,
+        owner_email: user.email, payload: reportPayload(record, result, eventId), finding: result });
+    }
     await saveFinding({ id, operator_id: record.operator_id, inspection: result, inspection_status: status });
     setRecords(previous => previous.map(item => item.id === id
       ? { ...item, inspection_status: status, inspection: result } : item));
     setSelected(null);
-    setNotice(draft ? 'Draft saved on this device.' : 'Findings saved on this device.');
+    setNotice(draft ? 'Draft saved on this device.' : 'Findings queued for the office.');
+    if (!draft && navigator.onLine) await sync();
   }
 
   return <main className="operator-shell member4-workspace">
@@ -52,21 +103,20 @@ export default function OperatorPage() {
       <div className="operator-brand"><span className="brand-mark">K</span> Krishora AI</div>
       <span className="operator-badge">Operator workspace</span>
     </header>
-    {selected ? <InspectionForm key={selected.id} record={selected}
+    {operations ? <><button onClick={() => setOperations(false)}>Back to assignments</button><FieldOperations/></> : selected ? <InspectionForm key={selected.id} record={selected}
       onClose={() => setSelected(null)} onSave={saveInspection}/> :
       <section className="operator-content">
+        <button className="back-button" onClick={() => setOperations(true)}>Field operations</button>
         <p className="operator-eyebrow">OPERATOR WORKSPACE</p>
         <h1>Operator dashboard</h1>
         <p className="operator-intro">Review your assigned work and update inspection findings.</p>
-        <p className="demo-notice">Local demo · Synthetic records</p>
-        <div className="demo-profile">
-          <strong>Operator: {demoOperator.name}</strong>
-          <span>My assigned work</span>
-        </div>
+        <div className="demo-profile"><strong>My assigned work</strong><span>Today's schedule</span></div>
+        {jobs.loading && <p role="status">Loading assignments…</p>}
+        {jobs.error && <p role="alert">Could not load assignments. <button onClick={() => jobs.reload()}>Retry</button></p>}
         <div className="inspection-stats">
           {[
             ['Pending', 'PENDING'], ['Saved drafts', 'DRAFT'],
-            ['Verified', 'VERIFIED'], ['Needs review', 'NEEDS_REVIEW']
+            ['Queued', 'QUEUED'], ['Completed', 'VERIFIED']
           ].map(([label, status]) => <div className="stat-card" key={status}>
             <strong>{assigned.filter(record => record.inspection_status === status).length}</strong>
             <span>{label}</span>
@@ -79,6 +129,7 @@ export default function OperatorPage() {
               onClick={() => setFilter(value)}>{label}</button>)}
         </nav>
         {notice && <p role="status">{notice}</p>}
+        <button className="back-button" onClick={sync}>Retry queued submissions</button>
         <div className="inspection-list">
           {visible.map(record => <article className="job-card" key={record.id}>
             <div className="job-card-top"><span className="job-status">{record.inspection_status.replaceAll('_', ' ')}</span><span>{record.id}</span></div>
@@ -90,12 +141,12 @@ export default function OperatorPage() {
               <div><dt>Scheduled</dt><dd>{formatJobTime(record.scheduled_start)}</dd></div>
               <div><dt>Reported area</dt><dd>{record.reported_area} acres</dd></div>
             </dl>
-            <button className="open-job" disabled={!ready} onClick={() => setSelected(record)}>
-              {record.inspection_status === 'DRAFT' ? 'Resume draft' : record.inspection ? 'View findings' : 'Inspect work'}
+            <button className="open-job" disabled={!ready || ['SUBMITTED', 'QUEUED', 'VERIFIED'].includes(record.inspection_status)} onClick={() => setSelected(record)}>
+              {['DRAFT', 'SAVED_LOCAL'].includes(record.inspection_status) ? 'Edit local findings' : record.inspection ? 'View findings' : ['SUBMITTED', 'QUEUED'].includes(record.inspection_status) ? 'Awaiting confirmation' : 'Inspect work'}
             </button>
           </article>)}
         </div>
-        {!visible.length && <p>No assignments in this view.</p>}
+        {!jobs.loading && !jobs.error && !visible.length && <p>No assignments in this view.</p>}
       </section>}
   </main>;
 }

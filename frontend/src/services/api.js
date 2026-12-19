@@ -146,7 +146,26 @@ export const api = {
   confirmSchedule: (proposal) => request('POST', '/schedules/confirm', { body: proposal }),
 
   // Field jobs — Member 4
-  listJobs: (opts) => request('GET', '/jobs', opts), // assumed (admin view of all jobs)
+  listJobs: (opts) => request('GET', '/jobs', opts), // Office view
+  myJobs: (opts) => request('GET', '/jobs/today', opts),
+
+  submitReport: (id, body) => request('POST', `/jobs/${id}/report`, { body }),
+  fieldReports: (opts) => request('GET', '/field-reports', opts),
+  reviewReport: (id, body) => request('POST', `/jobs/${id}/review-report`, { body }),
+  addTool: body => request('POST', '/tools', { body }),
+  enterMeasurements: (id, body) => request('POST', `/jobs/${id}/measurements`, { body }),
+  confirmWork: (id) => request('POST', `/jobs/${id}/confirm-work`),
+  addFuel: body => request('POST', '/diesel', { body }),
+  reportBreakdown: body => request('POST', '/breakdowns', { body }),
+  scheduleService: body => request('POST', '/maintenance', { body }),
+  maintenance: opts => request('GET', '/maintenance', opts),
+  fuelHistory: opts => request('GET', '/diesel', opts),
+  tools: opts => request('GET', '/tools', opts),
+  rentals: opts => request('GET', '/tool-rentals', opts),
+  checkoutTool: body => request('POST', '/tool-rentals', { body }),
+  returnTool: (id, body) => request('POST', `/tool-rentals/${id}/return`, { body }),
+
+  issueInvoice: (id, body) => request('POST', `/jobs/${id}/invoice`, { body }),
 
   // Billing — Member 2
   listInvoices: (opts) => request('GET', '/invoices', opts), // assumed

@@ -6,6 +6,7 @@ import LoginPage from './auth/LoginPage.jsx'
 import { Skeleton } from './components/ui.jsx'
 
 // Each screen loads on demand so the operator phone app doesn't download admin charts.
+const FieldReportsPage = lazy(() => import('./admin/FieldReportsPage.jsx'))
 const OverviewPage = lazy(() => import('./admin/OverviewPage.jsx'))
 const BookingsPage = lazy(() => import('./admin/bookings/BookingsPage.jsx'))
 const SchedulePage = lazy(() => import('./admin/schedule/SchedulePage.jsx'))
@@ -44,6 +45,7 @@ export default function App() {
         <Route path="schedule" element={page(SchedulePage, 'schedule')} />
         <Route path="jobs" element={page(JobsPage, 'jobs')} />
         <Route path="jobs/:jobId" element={page(JobsPage, 'jobs')} />
+        <Route path="field-operations" element={page(FieldReportsPage, 'field-operations')} />
         <Route path="billing" element={page(BillingPage, 'billing')} />
       </Route>
 

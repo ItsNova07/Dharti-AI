@@ -14,6 +14,7 @@ const NAV = [
   { to: '/admin/bookings', label: 'Booking requests', short: 'Requests', icon: Inbox, count: 'drafts_to_review' },
   { to: '/admin/schedule', label: 'Schedule', short: 'Schedule', icon: CalendarClock, count: 'queued' },
   { to: '/admin/jobs', label: 'Field jobs', short: 'Jobs', icon: Tractor, count: 'in_field' },
+  { to: '/admin/field-operations', label: 'Field operations', short: 'Field ops', icon: Tractor },
   { to: '/admin/billing', label: 'Billing and dues', short: 'Billing', icon: IndianRupee },
 ]
 

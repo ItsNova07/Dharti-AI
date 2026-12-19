@@ -16,7 +16,7 @@ export default function InspectionForm({ record, onClose, onSave }) {
   const [errors, setErrors] = useState([]);
   const [reading, setReading] = useState(false);
   const [saving, setSaving] = useState(false);
-  const completed = Boolean(existing && existing.outcome && record.inspection_status !== 'DRAFT');
+  const completed = Boolean(existing && existing.outcome && !['DRAFT', 'SAVED_LOCAL'].includes(record.inspection_status));
   const update = (key, value) => setFinding(previous => ({ ...previous, [key]: value }));
 
   async function save(draft) {
@@ -65,6 +65,7 @@ export default function InspectionForm({ record, onClose, onSave }) {
     </dl>
     <form onSubmit={e => { e.preventDefault(); save(false); }} noValidate>
       <h2>Inspection findings</h2>
+      <p>Submit findings to the office, or save a draft on this device.</p>
       <fieldset disabled={completed || saving}>
         {field('start', 'Machine start time (HH:MM)', 'text', { placeholder: '09:00', maxLength: 5 })}
         {field('end', 'Machine end time (HH:MM)', 'text', { placeholder: '13:00', maxLength: 5 })}
