@@ -25,6 +25,18 @@ export function AuthProvider({ children }) {
       document.removeEventListener('visibilitychange', checkExpiry)
     }
   }, [session])
+    
+  useEffect(() => {
+    const onStorage = (e) => {
+      if (e.key === 'krishora.session' && !e.newValue) {
+        authSignOut()
+        setSignedOut(true)
+        setSession(null)
+      }
+    }
+    window.addEventListener('storage', onStorage)
+    return () => window.removeEventListener('storage', onStorage)
+  }, [])
 
   const signIn = useCallback(async (email, password) => {
     const next = await authSignIn(email, password)
