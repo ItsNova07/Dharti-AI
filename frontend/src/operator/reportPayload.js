@@ -1,3 +1,4 @@
+import { estimateAcres } from './fieldArea.js'
 import { clockMinutes } from './fieldWork.js'
 
 export function reportPayload(record, finding, eventId) {
@@ -13,6 +14,9 @@ export function reportPayload(record, finding, eventId) {
     starts_at: `${day}T${finding.start}:00+05:30`,
     ends_at: `${endDay}T${finding.end}:00+05:30`,
     stuck_minutes: Number(finding.stuckMinutes), outcome: finding.outcome,
-    notes: finding.notes, photo: finding.photo
+    notes: [finding.notes, finding.stuckReason && 'Stuck reason: ' + finding.stuckReason,
+      finding.location && 'Reported GPS: ' + finding.location.lat + ', ' + finding.location.lon,
+      finding.location?.points?.length >= 3 && 'Boundary: ' + JSON.stringify(finding.location.points),
+      finding.location?.points?.length >= 3 && 'Estimated acres: ' + estimateAcres(finding.location.points).toFixed(2)].filter(Boolean).join('\n'), photo: finding.photo
   }
 }

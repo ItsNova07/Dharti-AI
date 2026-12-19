@@ -94,10 +94,10 @@ async function request(method, path, { body, query, signal } = {}) {
         signal,
         headers: {
           Accept: 'application/json',
-          ...(body !== undefined && { 'Content-Type': 'application/json' }),
+          ...(body !== undefined && !(body instanceof FormData) && { 'Content-Type': 'application/json' }),
           ...(authToken && { Authorization: `Bearer ${authToken}` }),
         },
-        body: body !== undefined ? JSON.stringify(body) : undefined,
+        body: body instanceof FormData ? body : body !== undefined ? JSON.stringify(body) : undefined,
       })
     } catch (err) {
       if (err.name === 'AbortError') throw err
@@ -149,6 +149,16 @@ export const api = {
   listJobs: (opts) => request('GET', '/jobs', opts), // Office view
   myJobs: (opts) => request('GET', '/jobs/today', opts),
 
+  voiceBooking: file => { const body = new FormData(); body.append('audio', file); return request('POST', '/member3/voice', { body }) },
+  returnToService: id => request('POST', `/machines/${id}/return-to-service`),
+  callback: body => request('POST', '/callbacks', { body }),
+  sms: opts => request('GET', '/sms', opts),
+  vision: (kind, file) => { const body = new FormData(); body.append('photo', file); return request('POST', `/field-vision/${kind}`, { body }) },
+  fuelAnalysis: body => request('POST', '/fuel-analysis', { body }),
+  recover: body => request('POST', '/scheduling/recover', { body }),
+  confirmSchedule: body => request('POST', '/schedules/confirm', { body }),
+  farmerConfirm: body => request('POST', '/farmer-confirmations', { body }),
+  startJob: id => request('POST', `/jobs/${id}/start`),
   submitReport: (id, body) => request('POST', `/jobs/${id}/report`, { body }),
   fieldReports: (opts) => request('GET', '/field-reports', opts),
   reviewReport: (id, body) => request('POST', `/jobs/${id}/review-report`, { body }),

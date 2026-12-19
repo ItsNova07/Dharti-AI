@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import { api } from '../services/api.js'
 import { useResource } from '../hooks/useResource.js'
+import RecoveryPanel from './RecoveryPanel.jsx'
 import FieldOperations from '../operator/FieldOperations.jsx'
 
 export default function FieldReportsPage() {
@@ -64,5 +65,6 @@ export default function FieldReportsPage() {
       })}
     </section>
     <FieldOperations office/>
+    <RecoveryPanel/>
   </main>
 }

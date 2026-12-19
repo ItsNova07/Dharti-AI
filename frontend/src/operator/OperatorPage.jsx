@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import './operator.css';
+import { saveAssignments, readAssignments } from './assignmentStore.js';
 import FieldOperations from './FieldOperations.jsx';
 import InspectionForm from './InspectionForm.jsx';
 import { readFindings, saveFinding } from './inspectionStore.js';
@@ -19,11 +20,11 @@ export default function OperatorPage() {
   const jobs = useResource(async signal => {
     try {
       const data = await api.myJobs({ signal });
-      localStorage.setItem(cacheKey, JSON.stringify(data));
+      await saveAssignments(cacheKey, data);
       return data;
     } catch (error) {
-      const cached = localStorage.getItem(cacheKey);
-      if (error.status === 0 && cached) return JSON.parse(cached);
+      const cached = await readAssignments(cacheKey);
+      if (error.status === 0 && cached) return cached;
       throw error;
     }
   }, [cacheKey]);
@@ -32,6 +33,7 @@ export default function OperatorPage() {
   const [operations, setOperations] = useState(false);
   const [filter, setFilter] = useState('ACTIVE');
   const [notice, setNotice] = useState('');
+  const [online, setOnline] = useState(navigator.onLine);
   const [ready, setReady] = useState(false);
   useEffect(() => {
     if (!Array.isArray(jobs.data)) return;
@@ -42,7 +44,7 @@ export default function OperatorPage() {
       if (!active) return;
       setRecords(previous => previous.map(record => {
         const finding = saved.find(item => item.id === record.id && item.operator_id === record.operator_id);
-        return finding ? { ...record, inspection: finding.inspection, inspection_status: finding.inspection_status } : record;
+        return finding && record.inspection_status !== 'VERIFIED' ? { ...record, inspection: finding.inspection, inspection_status: finding.inspection_status } : record;
       }));
       setReady(true);
     }).catch(() => {
@@ -74,10 +76,12 @@ export default function OperatorPage() {
   }
   useEffect(() => {
     if (!ready) return;
-    const onOnline = () => { sync(); };
+    const onOnline = () => { setOnline(true); sync(); };
+    const onOffline = () => setOnline(false);
     window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
     if (navigator.onLine) sync();
-    return () => window.removeEventListener('online', onOnline);
+    return () => { window.removeEventListener('online', onOnline); window.removeEventListener('offline', onOffline); };
   }, [ready, jobs.data]);
 
   async function saveInspection(id, result, draft) {
@@ -128,8 +132,10 @@ export default function OperatorPage() {
             <button key={value} aria-current={filter === value ? 'page' : undefined}
               onClick={() => setFilter(value)}>{label}</button>)}
         </nav>
+        <p role="status">{online ? 'Online' : 'Offline'} · {assigned.filter(x => x.inspection_status === 'QUEUED').length} queued</p>
         {notice && <p role="status">{notice}</p>}
         <button className="back-button" onClick={sync}>Retry queued submissions</button>
+        <button className="back-button" onClick={() => jobs.reload()}>Refresh assignments</button>
         <div className="inspection-list">
           {visible.map(record => <article className="job-card" key={record.id}>
             <div className="job-card-top"><span className="job-status">{record.inspection_status.replaceAll('_', ' ')}</span><span>{record.id}</span></div>
@@ -141,6 +147,14 @@ export default function OperatorPage() {
               <div><dt>Scheduled</dt><dd>{formatJobTime(record.scheduled_start)}</dd></div>
               <div><dt>Reported area</dt><dd>{record.reported_area} acres</dd></div>
             </dl>
+            {record.booking_status === 'SCHEDULED' && record.inspection_status === 'PENDING' &&
+              <button className="back-button" disabled={!online} onClick={async () => {
+                try {
+                  await api.startJob(record.id);
+                  setRecords(p => p.map(x => x.id === record.id ? { ...x, booking_status: 'IN_PROGRESS' } : x));
+                  setNotice('Job started.')
+                } catch (error) { setNotice(error.message) }
+              }}>Start job</button>}
             <button className="open-job" disabled={!ready || ['SUBMITTED', 'QUEUED', 'VERIFIED'].includes(record.inspection_status)} onClick={() => setSelected(record)}>
               {['DRAFT', 'SAVED_LOCAL'].includes(record.inspection_status) ? 'Edit local findings' : record.inspection ? 'View findings' : ['SUBMITTED', 'QUEUED'].includes(record.inspection_status) ? 'Awaiting confirmation' : 'Inspect work'}
             </button>

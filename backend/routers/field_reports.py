@@ -51,6 +51,10 @@ def submit_report(job_id: str, body: ReportIn, db: Db, operator: CurrentOperator
         Reservation.operator_id == operator.id))
     if not slot:
         raise ApiError(404, "ASSIGNMENT_NOT_FOUND", "Assignment not found")
+    from models import Field
+    field = db.get(Field, booking.field_id) if booking.field_id else None
+    if field and field.farmer_id != booking.farmer_id:
+        raise ApiError(409, "FIELD_MISMATCH", "The registered field belongs to another farmer. Refer to office.")
     existing = db.get(FieldReport, job_id)
     if existing:
         if all(getattr(existing, key) == value for key, value in body.model_dump().items()):
@@ -118,3 +122,25 @@ def review_report(job_id: str, body: ReviewIn, db: Db, user: OfficeUser):
     log_event(db, booking, "FIELD_REPORT_REVIEWED", user, body.reason)
     db.commit()
     return {"booking_id": job_id, "outcome": report.outcome}
+
+
+class FarmerConfirmationIn(In):
+    farmer_id: str
+    job_id: str | None = None
+
+
+@router.post("/farmer-confirmations")
+def farmer_confirmation(body: FarmerConfirmationIn, db: Db, user: OfficeUser):
+    from models import Booking
+    query = select(Booking).where(Booking.farmer_id == body.farmer_id,
+                                  Booking.status == BookingStatus.AWAITING_CONFIRMATION)
+    if body.job_id:
+        query = query.where(Booking.id == body.job_id)
+    matches = list(db.scalars(query))
+    if len(matches) != 1:
+        raise ApiError(409, "OFFICE_REVIEW_REQUIRED", "No unique pending job. Refer to office staff.")
+    booking = matches[0]
+    confirm_work(db, booking.id, user)
+    log_event(db, booking, "SIMULATED_FARMER_CONFIRMATION", user)
+    db.commit()
+    return {"booking_id": booking.id, "status": booking.status}

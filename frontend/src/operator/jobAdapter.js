@@ -6,6 +6,9 @@ export function toOperatorCard(job) {
     farmer_name: job.farmer_name || job.farmer_id,
     village: job.village,
     field_id: job.field_id || '—',
+    field_name: job.field_name,
+    field_lat: job.field_lat,
+    field_lon: job.field_lon,
     service: job.service,
     machine_name: job.machine_name || job.machine_id,
     scheduled_start: job.starts_at,
@@ -15,7 +18,7 @@ export function toOperatorCard(job) {
     booking_status: job.status,
     // Booking status and inspection outcome are separate concepts.
     inspection_status: job.status === 'COMPLETED' ? 'VERIFIED'
-      : ['AWAITING_CONFIRMATION', 'IN_PROGRESS'].includes(job.status) ? 'SUBMITTED' : 'PENDING',
+      : (job.status === 'AWAITING_CONFIRMATION' || job.report_submitted) ? 'SUBMITTED' : 'PENDING',
   };
 }
 

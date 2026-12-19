@@ -1,8 +1,8 @@
 """Fuel, maintenance and tool-hire business endpoints."""
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, UploadFile
 from pydantic import Field
 from sqlalchemy import select
 
@@ -138,3 +138,34 @@ def add_tool(body: ToolIn, db: Db, _: OfficeUser) -> dict:
     db.add(row)
     db.commit()
     return columns(row)
+
+
+@router.post("/machines/{machine_id}/return-to-service")
+def return_to_service(machine_id: str, db: Db, _: OfficeUser):
+    from errors import ApiError
+    from models.enums import ResourceStatus
+    from services.field_records import require_machine
+    machine = require_machine(db, machine_id)
+    if machine.status not in (ResourceStatus.BREAKDOWN, ResourceStatus.MAINTENANCE):
+        raise ApiError(409, "NOT_UNAVAILABLE", "Machine is not awaiting service")
+    machine.status = ResourceStatus.AVAILABLE
+    db.commit()
+    return {"machine_id": machine.id, "status": machine.status}
+
+
+@router.post("/field-vision/{kind}")
+def read_field_photo(kind: Literal["meter", "receipt"], photo: UploadFile, _: CurrentOperator):
+    from member3 import inspect_photo
+    return inspect_photo(kind, photo)
+
+
+class FuelAnalysisIn(In):
+    litres: Annotated[float, Field(ge=0)]
+    hours: Annotated[float, Field(gt=0)]
+    previous_litres_per_hour: list[Annotated[float, Field(gt=0)]] = Field(min_length=5)
+
+
+@router.post("/fuel-analysis")
+def analyze_field_fuel(body: FuelAnalysisIn, _: CurrentOperator):
+    from member3 import Fuel, fuel
+    return fuel(Fuel(**body.model_dump()))

@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import FieldLocation from './FieldLocation.jsx';
+import PhotoReader from './PhotoReader.jsx';
 import { serviceLabel } from './jobs.js';
 import { validateFinding } from './inspectionValidation.js';
 
@@ -11,7 +13,9 @@ export default function InspectionForm({ record, onClose, onSave }) {
     stuckMinutes: existing?.stuckMinutes ?? String(Number(existing?.stuckHours ?? 0) * 60),
     outcome: existing?.outcome ?? '',
     notes: existing?.notes ?? '',
-    photo: existing?.photo ?? ''
+    photo: existing?.photo ?? '',
+    stuckReason: existing?.stuckReason ?? '',
+    location: existing?.location ?? null
   }));
   const [errors, setErrors] = useState([]);
   const [reading, setReading] = useState(false);
@@ -72,6 +76,10 @@ export default function InspectionForm({ record, onClose, onSave }) {
         <label className="next-day"><input type="checkbox" checked={finding.nextDay}
           onChange={e => update('nextDay', e.target.checked)}/> Ends next day</label>
         {field('stuckMinutes', 'Machine stuck time (minutes)', 'number', { min: 0, step: 1 })}
+        {Number(finding.stuckMinutes) > 0 && <div className="work-field"><label>Stuck reason
+          <input value={finding.stuckReason} onChange={e => update('stuckReason', e.target.value)}/></label></div>}
+        <FieldLocation record={record} value={finding.location} onChange={v => update('location', v)}/>
+        <PhotoReader kind="meter" onAccept={fields => update('notes', (finding.notes + '\nMeter reading for office review: ' + (fields.hours ?? 'unclear')).trim())}/>
         <div className="work-field"><label htmlFor="outcome">Outcome</label>
           <select id="outcome" value={finding.outcome} onChange={e => update('outcome', e.target.value)}>
             <option value="">Select outcome</option>

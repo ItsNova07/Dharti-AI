@@ -5,6 +5,7 @@ def test_office_measurements_and_confirmation(staff, operator, queued):
     booking_id = queued()
     proposal = generate(staff)["proposals"][0]
     assert confirm(staff, proposal).status_code == 201
+    assert operator.post(f"/api/jobs/{booking_id}/start").status_code == 200
     report = {
         "client_event_id": "report-test-0001",
         "starts_at": "2027-01-07T09:00:00+05:30",
@@ -20,7 +21,9 @@ def test_office_measurements_and_confirmation(staff, operator, queued):
         "meter_start": "812", "meter_end": "816", "area_acres": "5"
     })
     assert response.status_code == 200, response.text
-    assert staff.post(url + "/confirm-work").status_code == 200
+    farmer_id = next(j["farmer_id"] for j in staff.get("/api/jobs").json() if j["job_id"] == booking_id)
+    confirmation = staff.post("/api/farmer-confirmations", json={"farmer_id": farmer_id, "job_id": booking_id})
+    assert confirmation.status_code == 200, confirmation.text
     invoice = staff.post(url + "/invoice", json={
         "approved_excluded_minutes": 30, "discount_paise": 40000,
         "discount_reason": "Approved discount"
