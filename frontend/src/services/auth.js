@@ -6,12 +6,12 @@
 // publishable key. The user's role is read from app_metadata.role, which
 // Member 2 sets on the server (users can't change app_metadata themselves).
 
-import { ApiError, setAuthToken, USE_MOCKS } from './api.js'
+import { ApiError, setAuthToken, USE_BACKEND_DEMO, USE_MOCKS } from './api.js'
 
 const env = import.meta.env ?? {}
 const SUPABASE_URL = (env.VITE_SUPABASE_URL || '').replace(/\/$/, '')
 const SUPABASE_KEY = env.VITE_SUPABASE_PUBLISHABLE_KEY || ''
-const STORAGE_KEY = 'krishora.session'
+const STORAGE_KEY = USE_BACKEND_DEMO ? 'krishora.backend-demo.session' : USE_MOCKS ? 'krishora.session' : 'krishora.live.session'
 
 export const ROLES = {
   staff: { label: 'Office staff', home: '/admin' },
@@ -70,6 +70,7 @@ export function restoreSession() {
     const role = normalizeRole(session.user?.role)
     if (!role) return null
     session.user.role = role
+    if (USE_BACKEND_DEMO) session.user.accountRole = session.access_token
     setAuthToken(session.access_token)
     return session
   } catch {
@@ -77,37 +78,10 @@ export function restoreSession() {
   }
 }
 
-const DEMO_REGISTRATIONS = 'krishora.demo.registrations'
-const registeredEmails = () => JSON.parse(localStorage.getItem(DEMO_REGISTRATIONS) || '[]')
-
-export async function register(email, password) {
-  const address = email.trim().toLowerCase()
-  if (USE_MOCKS) {
-    const emails = registeredEmails()
-    if (DEMO_ACCOUNTS.some((a) => a.email === address) || emails.includes(address)) {
-      throw new Error('This demo account already exists. Choose Sign in.')
-    }
-    localStorage.setItem(DEMO_REGISTRATIONS, JSON.stringify([...emails, address]))
-    return 'Demo account created on this browser. Sign in with the demo password shown below.'
-  }
-  if (!SUPABASE_URL || !SUPABASE_KEY) throw new Error('Registration needs the office Supabase configuration.')
-  const response = await fetch(`${SUPABASE_URL}/auth/v1/signup`, {
-    method: 'POST',
-    headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: address, password }),
-  })
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}))
-    throw new Error(error.msg || error.message || 'Registration failed. Please try again.')
-  }
-  return 'Check your email for any confirmation instructions. Your office admin must assign a role before you can sign in.'
-}
-
 async function mockSignIn(email, password) {
   await new Promise((r) => setTimeout(r, 450))
   const address = email.trim().toLowerCase()
-  const account = DEMO_ACCOUNTS.find((a) => a.email === address) ||
-    (registeredEmails().includes(address) && { email: address, name: address.split('@')[0], role: 'staff' })
+  const account = DEMO_ACCOUNTS.find((a) => a.email === address)
   if (!account || password !== DEMO_PASSWORD) {
     throw new ApiError({ status: 400, message: "That email and password don't match a Krishora account." })
   }
@@ -144,12 +118,19 @@ async function supabaseSignIn(email, password) {
   return {
     access_token: body.access_token,
     expires_at: body.expires_at,
-    user: { email: body.user.email, name: body.user.user_metadata?.name ?? body.user.email, role },
+    user: { email: body.user.email, name: body.user.user_metadata?.name ?? body.user.email, role, accountRole: meta.role },
   }
 }
 
 export async function signIn(email, password) {
-  const session = USE_MOCKS ? await mockSignIn(email, password) : await supabaseSignIn(email, password)
+  const session = USE_MOCKS || USE_BACKEND_DEMO ? await mockSignIn(email, password) : await supabaseSignIn(email, password)
+  if (USE_BACKEND_DEMO) {
+    if (!DEMO_ACCOUNTS.some((account) => account.email === session.user.email)) {
+      throw new ApiError({ status: 403, message: 'Choose a built-in backend demo account.' })
+    }
+    session.access_token = session.user.role === 'admin' ? 'owner' : session.user.role
+    session.user.accountRole = session.access_token
+  }
   session.user.initials = initialsOf(session.user.name)
   setAuthToken(session.access_token)
   persist(session)

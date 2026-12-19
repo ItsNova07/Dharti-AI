@@ -157,6 +157,20 @@ const routes = [
   ['GET', /^\/health$/, () => ok({ status: 'ok', mode: 'mock' })],
 
   ['GET', /^\/farmers$/, () => ok(clone(store.farmers))],
+  ['POST', /^\/farmers$/, (_, body) => {
+    const id = 'F-DEMO-' + (store.farmers.length + 1)
+    const farmer = { ...body, id, farmer_id: id, phone_last4: body.phone.slice(-4), fields: [] }
+    store.farmers.push(farmer)
+    return ok(clone(farmer), 201)
+  }],
+  ['POST', /^\/farmers\/([^/]+)\/fields$/, ([id], body) => {
+    const farmer = farmerById(id)
+    if (!farmer) return fail(404, 'Farmer not found.')
+    const fieldId = id + '-FIELD-' + (farmer.fields.length + 1)
+    const field = { ...body, id: fieldId, field_id: fieldId, farmer_id: id }
+    farmer.fields.push(field)
+    return ok(clone(field), 201)
+  }],
 
   ['GET', /^\/bookings\/drafts$/, () =>
     ok(store.drafts.filter((d) => d.status === 'PENDING_VERIFICATION').map((d) => clone(withFarmer(d))))],

@@ -1,6 +1,6 @@
 import clsx from 'clsx'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router-dom'
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
 import { CalendarClock, Inbox, IndianRupee, LayoutGrid, LogOut, Smartphone, Tractor } from 'lucide-react'
 import { useAuth } from '../auth/AuthContext.jsx'
 import { ROLES } from '../services/auth.js'
@@ -203,6 +203,9 @@ export default function AdminLayout() {
                 </button>
               </div>
             </header>
+            {user.accountRole === 'owner' && (
+              <div className="px-4 pt-2 sm:px-6"><Link className="text-sm font-semibold text-field-600 hover:underline" to="/admin/accounts">Manage accounts</Link></div>
+            )}
             <main className="px-4 pt-3 pb-32 sm:px-6 lg:pb-8">
               <Outlet />
             </main>

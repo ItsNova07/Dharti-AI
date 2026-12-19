@@ -6,8 +6,8 @@ import FarmScene from './FarmScene.jsx'
 import BrandMark from '../components/BrandMark.jsx'
 import Button from '../components/Button.jsx'
 import { FormField, TextInput } from '../components/Form.jsx'
-import { USE_MOCKS } from '../services/api.js'
-import { DEMO_ACCOUNTS, DEMO_PASSWORD, register, ROLES } from '../services/auth.js'
+import { USE_BACKEND_DEMO, USE_MOCKS } from '../services/api.js'
+import { DEMO_ACCOUNTS, DEMO_PASSWORD, ROLES } from '../services/auth.js'
 import { useAuth } from './AuthContext.jsx'
 
 /** Only follow ?next= to pages inside this app that the role may open. */
@@ -28,8 +28,6 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
-  const [registering, setRegistering] = useState(false)
-  const [notice, setNotice] = useState('')
   const [shake, setShake] = useState(0)
   const submitRef = useRef(null)
 
@@ -37,11 +35,7 @@ export default function LoginPage() {
 
   async function submit(e) {
     e.preventDefault()
-    if (registering && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
-      setError('Enter a valid email address.')
-      return
-    }
-    if (!email.trim() || (!password && !(registering && USE_MOCKS))) {
+    if (!email.trim() || !password) {
       setError('Enter your email and password.')
       setShake((n) => n + 1)
       return
@@ -49,13 +43,6 @@ export default function LoginPage() {
     setBusy(true)
     setError(null)
     try {
-      if (registering) {
-        setNotice(await register(email, password))
-        setRegistering(false)
-        setPassword(USE_MOCKS ? DEMO_PASSWORD : '')
-        setBusy(false)
-        return
-      }
       const session = await signIn(email, password)
       navigate(destinationFor(session.user, next), { replace: true })
     } catch (err) {
@@ -95,7 +82,7 @@ export default function LoginPage() {
       {/* The form */}
       <main className="login-fields flex flex-1 items-start justify-center px-5 pt-8 pb-12 sm:px-8 lg:items-center lg:py-12">
         <div className="w-full max-w-[24rem]">
-          <h1 className="text-[2.25rem] leading-tight font-light tracking-[-0.035em]">{registering ? 'Create an account' : 'Sign in'}</h1>
+          <h1 className="text-[2.25rem] leading-tight font-light tracking-[-0.035em]">Sign in</h1>
 
           <form onSubmit={submit} noValidate className="mt-8 flex flex-col gap-4">
             <FormField label="Email">
@@ -115,13 +102,13 @@ export default function LoginPage() {
                 />
               )}
             </FormField>
-            {registering && USE_MOCKS ? <p className="text-sm text-ink-soft">Create a local office staff demo account using a sample email. Its shared password is {DEMO_PASSWORD}.</p> : <FormField label="Password">
+            <FormField label="Password">
               {(p) => (
                 <div className="relative">
                   <TextInput
                     {...p}
                     type={showPassword ? 'text' : 'password'}
-                    autoComplete={registering ? 'new-password' : 'current-password'}
+                    autoComplete="current-password"
                     value={password}
                     onChange={(e) => {
                       setPassword(e.target.value)
@@ -141,7 +128,7 @@ export default function LoginPage() {
                   </button>
                 </div>
               )}
-            </FormField>}
+            </FormField>
 
             {error ? (
               <p key={shake} className="animate-[shake_320ms_ease] text-[0.875rem] font-medium text-clay" role="alert">
@@ -149,22 +136,14 @@ export default function LoginPage() {
               </p>
             ) : null}
 
-            {notice && <p role="status" className="rounded-2xl bg-field-100 p-3 text-sm text-field-900">{notice}{USE_MOCKS && ` ${DEMO_PASSWORD}`}</p>}
             <Button ref={submitRef} type="submit" size="lg" icon={LogIn} loading={busy} className="login-submit mt-2 w-full">
-              {registering ? 'Create account' : 'Sign in'}
+              Sign in
             </Button>
           </form>
-          <button type="button" disabled={busy} className="mt-4 text-sm font-semibold text-field-600 hover:underline" onClick={() => {
-            setRegistering(!registering)
-            setPassword('')
-            setShowPassword(false)
-            setError(null)
-            setNotice('')
-          }}>{registering ? 'Back to sign in' : 'New user? Create an account'}</button>
 
-          {USE_MOCKS && !registering ? (
+          {(USE_MOCKS || USE_BACKEND_DEMO) ? (
             <section className="mt-10" aria-labelledby="demo-accounts">
-              <h2 id="demo-accounts" className="text-[0.9375rem] font-semibold">Sample accounts</h2>
+              <h2 id="demo-accounts" className="text-[0.9375rem] font-semibold">{USE_BACKEND_DEMO ? 'Local backend test accounts' : 'Sample accounts'}</h2>
               <p className="mt-0.5 text-[0.8125rem] text-ink-soft">Pick one to fill the form. Each role sees different actions.</p>
               <ul className="mt-3 grid grid-cols-2 gap-2">
                 {DEMO_ACCOUNTS.map((a) => (
@@ -178,7 +157,7 @@ export default function LoginPage() {
                       )}
                     >
                       <span className="block text-[0.875rem] font-semibold">{a.name}</span>
-                      <span className="block text-[0.75rem] text-ink-soft">{ROLES[a.role].label}</span>
+                      <span className="block text-[0.75rem] text-ink-soft">{USE_BACKEND_DEMO && a.role === 'admin' ? 'Owner' : ROLES[a.role].label}</span>
                     </button>
                   </li>
                 ))}

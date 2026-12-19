@@ -8,7 +8,7 @@ export default function BrandMark({ className, light = false }) {
         <path d="M8 22c3-7 8-11 16-12-1 8-5 13-12 14" fill="none" stroke={light ? '#1f3a24' : '#d4ec5c'} strokeWidth="2.4" strokeLinecap="round" />
         <path d="M8 24l8-8" stroke={light ? '#1f3a24' : '#d4ec5c'} strokeWidth="2.4" strokeLinecap="round" />
       </svg>
-      <span className={clsx('text-[1.1875rem] font-semibold tracking-[-0.02em]', light ? 'text-white' : 'text-ink')}>Krishora</span>
+      <span className={clsx('text-[1.1875rem] font-semibold tracking-[-0.02em]', light ? 'text-white' : 'text-ink')}>Dharti AI</span>
     </span>
   )
 }

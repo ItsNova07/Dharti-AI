@@ -7,7 +7,8 @@ import SearchField, { matchesSearch, NoMatches } from '../../components/SearchFi
 import { serviceLabel } from '../../services/catalog.js'
 import { EmptyState, ErrorState, PageHeader, Skeleton } from '../../components/ui.jsx'
 import { useResource } from '../../hooks/useResource.js'
-import { api } from '../../services/api.js'
+import { api, USE_MOCKS } from '../../services/api.js'
+import BookingIntake from './BookingIntake.jsx'
 import DraftInbox from './DraftInbox.jsx'
 import DraftReview from './DraftReview.jsx'
 
@@ -65,8 +66,8 @@ export default function BookingsPage() {
     navigate(remaining.length ? `/admin/bookings/${remaining[0].draft_ref}` : '/admin/bookings')
   }, [list, draftRef, verifiedRefs, drafts, navigate])
 
-  const addBooking = () => {
-    const draft = blankDraft()
+  const addBooking = (extracted = {}) => {
+    const draft = { ...blankDraft(), ...extracted }
     drafts.setData((all) => [draft, ...(all ?? [])])
     navigate(`/admin/bookings/${draft.draft_ref}`)
   }
@@ -85,11 +86,13 @@ export default function BookingsPage() {
               : 'Every request has been checked.'
         }
         actions={
-          <Button variant="outline" icon={Plus} onClick={addBooking} disabled={!farmers.data}>
+          <Button variant="outline" icon={Plus} onClick={() => addBooking()} disabled={!farmers.data || drafts.loading}>
             New booking
           </Button>
         }
       />
+
+      {!USE_MOCKS && drafts.data && farmers.data && <BookingIntake onDraft={addBooking} />}
 
       {drafts.error ? <ErrorState error={drafts.error} onRetry={drafts.reload} /> : null}
 
@@ -121,6 +124,9 @@ export default function BookingsPage() {
                 key={selected.draft_ref}
                 draft={selected}
                 farmers={farmers.data}
+                onFarmerAdded={(farmer) => farmers.setData((all) => [
+                  ...all.filter((item) => item.farmer_id !== farmer.farmer_id), farmer,
+                ])}
                 onSaved={handleSaved}
                 verifiedId={verifiedRefs[selected.draft_ref]}
                 onVerified={handleVerified}

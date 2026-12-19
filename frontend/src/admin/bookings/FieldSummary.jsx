@@ -5,6 +5,7 @@ import StatusBadge from '../../components/StatusBadge.jsx'
 import { DRAFT_SOURCES, serviceLabel } from '../../services/catalog.js'
 import { formatAcres, formatDateTime, formatRelative, fromLocalInputValue } from '../../services/format.js'
 import { hashSeed } from './draftForm.js'
+import { api } from '../../services/api.js'
 
 const SOURCE_ICONS = { VOICE_NOTE: Mic, MISSED_CALL: PhoneMissed, WALK_IN: PenLine }
 
@@ -13,9 +14,30 @@ const SOURCE_ICONS = { VOICE_NOTE: Mic, MISSED_CALL: PhoneMissed, WALK_IN: PenLi
  * an aerial sketch of the field, with the farmer's own words underneath.
  */
 export default function FieldSummary({ draft, values, farmer, field, status }) {
-  const [showEnglish, setShowEnglish] = useState(false)
+  const [showEnglish, setShowEnglish] = useState(Boolean(draft.can_translate && draft.transcript_en))
+  const [english, setEnglish] = useState(draft.transcript_en)
+  const [translating, setTranslating] = useState(false)
+  const [translationError, setTranslationError] = useState('')
   const SourceIcon = SOURCE_ICONS[draft.source] ?? PenLine
   const startIso = fromLocalInputValue(values.requested_start)
+
+  async function toggleLanguage() {
+    if (english) {
+      setShowEnglish((shown) => !shown)
+      return
+    }
+    setTranslating(true)
+    setTranslationError('')
+    try {
+      const translation = await api.translateTranscript(draft.transcript)
+      setEnglish(translation.transcript_en)
+      setShowEnglish(true)
+    } catch (error) {
+      setTranslationError(error.message)
+    } finally {
+      setTranslating(false)
+    }
+  }
 
   return (
     <section className="relative isolate overflow-hidden rounded-[var(--radius-panel)] bg-field-900 text-white">
@@ -39,6 +61,12 @@ export default function FieldSummary({ draft, values, farmer, field, status }) {
           <p className="mt-1.5 text-[0.9375rem] text-white/75">
             {farmer ? `${values.village || farmer.village}, phone ending ${farmer.phone_last4}` : draft.caller_phone_last4 ? `Called from a number ending ${draft.caller_phone_last4}. Match them to a farmer below.` : 'Choose the farmer below.'}
           </p>
+          {!farmer && draft.heard?.farmer && (
+            <p className="mt-1 text-sm text-white/75">Name heard: {draft.farmer_name_en ?? draft.heard.farmer}. Confirm the matching farmer below.</p>
+          )}
+          {!values.service && draft.heard?.equipment && (
+            <p className="mt-1 text-sm text-white/75">Equipment heard: {draft.heard.equipment}. Confirm the service below.</p>
+          )}
         </div>
 
         <dl className="mt-5 flex flex-wrap gap-2">
@@ -68,21 +96,23 @@ export default function FieldSummary({ draft, values, farmer, field, status }) {
                   </span>
                 ) : null}
               </figcaption>
-              {draft.transcript_en ? (
+              {english || draft.can_translate ? (
                 <button
                   type="button"
-                  onClick={() => setShowEnglish((v) => !v)}
+                  onClick={toggleLanguage}
+                  disabled={translating}
                   aria-pressed={showEnglish}
                   className="press inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full bg-white/12 px-2.5 text-[0.75rem] font-semibold hover:bg-white/20"
                 >
                   <Languages className="size-3.5" aria-hidden />
-                  {showEnglish ? 'Show Hindi' : 'Show English'}
+                  {translating ? 'Translating…' : showEnglish ? 'Show Hindi' : 'Show English'}
                 </button>
               ) : null}
             </div>
             <blockquote lang={showEnglish ? 'en' : 'hi'} className="text-[1rem] leading-relaxed text-white">
-              {showEnglish ? draft.transcript_en : draft.transcript}
+              {showEnglish ? english : draft.transcript}
             </blockquote>
+            {translationError && <p role="alert" className="mt-2 text-sm text-[#f6d48b]">{translationError}</p>}
           </figure>
         ) : null}
       </div>

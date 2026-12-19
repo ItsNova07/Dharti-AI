@@ -10,6 +10,7 @@ import { api } from '../../services/api.js'
 import { SERVICES } from '../../services/catalog.js'
 import { formatRupees } from '../../services/format.js'
 import { useAdmin } from '../AdminContext.jsx'
+import NewFarmerForm from './NewFarmerForm.jsx'
 import FieldSummary from './FieldSummary.jsx'
 import { estimateCharge, findMissing, REQUIRED, toFormValues, toPayload } from './draftForm.js'
 
@@ -17,7 +18,7 @@ import { estimateCharge, findMissing, REQUIRED, toFormValues, toPayload } from '
  * Review one booking request: correct what the AI drafted, save it, verify it.
  * POST /bookings (if not saved yet) -> POST /bookings/{id}/verify -> QUEUED.
  */
-export default function DraftReview({ draft, farmers, onSaved, verifiedId, onVerified, onNext, onBack }) {
+export default function DraftReview({ draft, farmers, onFarmerAdded, onSaved, verifiedId, onVerified, onNext, onBack }) {
   const navigate = useNavigate()
   const toast = useToast()
   const { refreshCounts, staff } = useAdmin()
@@ -34,7 +35,8 @@ export default function DraftReview({ draft, farmers, onSaved, verifiedId, onVer
 
   const farmer = farmers.find((f) => f.farmer_id === values.farmer_id)
   const field = farmer?.fields.find((fl) => fl.field_id === values.field_id)
-  const flagged = (key) => draft.missing_fields?.includes(key) && !String(values[key]).trim()
+  const flagged = (key) => draft.missing_fields?.includes(key)
+    && values[key] === toFormValues(draft)[key]
   const dirty = savedValues ? JSON.stringify(savedValues) !== JSON.stringify(values) : true
   const estimate = useMemo(() => estimateCharge(values.service, values.area_acres), [values.service, values.area_acres])
   const locked = Boolean(verified)
@@ -74,7 +76,7 @@ export default function DraftReview({ draft, farmers, onSaved, verifiedId, onVer
     setBusy('save')
     try {
       const payload = toPayload(values, draft.draft_ref)
-      const booking = bookingId ? await api.updateBooking(bookingId, payload) : await api.createBooking(payload)
+      const booking = bookingId ? await api.updateBooking(bookingId, payload) : await api.createBooking({ ...payload, missing_fields: draft.missing_fields })
       setBookingId(booking.id)
       onSaved(draft.draft_ref, { ...payload, ...booking })
       setSavedValues(values)
@@ -114,7 +116,7 @@ export default function DraftReview({ draft, farmers, onSaved, verifiedId, onVer
       setErrors({})
       onVerified?.(draft.draft_ref, booking)
       refreshCounts()
-      toast.show({ tone: 'success', title: 'Booking verified', body: `${booking.id} is number ${booking.queue_position} in the queue.` })
+      toast.show({ tone: 'success', title: 'Booking verified', body: `${booking.id} joined the queue.` })
     } catch (err) {
       handleApiError(err, 'verify')
     } finally {
@@ -134,6 +136,19 @@ export default function DraftReview({ draft, farmers, onSaved, verifiedId, onVer
 
       <FieldSummary draft={draft} values={values} farmer={farmer} field={field} status={status} />
 
+      {!locked && <NewFarmerForm
+        disabled={Boolean(busy)}
+        suggested={!values.farmer_id && draft.can_translate && draft.heard?.farmer ? {
+          name: draft.farmer_name_en ?? draft.heard.farmer,
+          phone: draft.heard.phone,
+          village: draft.village_en ?? values.village,
+        } : null}
+        existingFarmers={farmers}
+        onAdded={(added) => {
+        onFarmerAdded(added)
+        setValues((current) => ({ ...current, farmer_id: added.farmer_id, field_id: added.fields[0].field_id, village: added.village }))
+        setErrors((current) => ({ ...current, farmer_id: undefined, field_id: undefined, village: undefined }))
+      }} />}
       <Panel title="Check the details" description={locked ? 'Verified. These details are now in the queue.' : 'Correct anything the assistant misheard. Amber fields were not in the request.'}>
         <form
           ref={formRef}
@@ -272,7 +287,7 @@ function VerifiedBar({ booking, onQueue, onNext }) {
         <div>
           <p className="text-[0.8125rem] text-field-800">Verified and queued</p>
           <p className="tabular text-[1.75rem] leading-none font-light tracking-[-0.03em] text-ink">{booking.id}</p>
-          <p className="mt-1 text-[0.8125rem] text-ink-soft">Number {booking.queue_position} in the queue. The admin approves its slot next.</p>
+          <p className="mt-1 text-[0.8125rem] text-ink-soft">Queued for scheduling and approval.</p>
         </div>
       </div>
       <div className="flex gap-2 max-sm:[&>*]:flex-1">

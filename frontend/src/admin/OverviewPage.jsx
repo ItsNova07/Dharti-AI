@@ -37,7 +37,7 @@ function Hero({ counts, staff }) {
           <p className="mt-3 max-w-[36ch] text-[1rem] leading-relaxed text-white/80">
             {counts == null
               ? 'Checking the yard…'
-              : `${counts.in_field} ${counts.in_field === 1 ? 'machine is' : 'machines are'} working a field right now, and ${counts.scheduled_today} more ${counts.scheduled_today === 1 ? 'job starts' : 'jobs start'} later today.`}
+              : `${counts.in_field} ${counts.in_field === 1 ? 'machine is' : 'machines are'} working a field right now${counts.scheduled_today == null ? '.' : ', and ' + counts.scheduled_today + ' more ' + (counts.scheduled_today === 1 ? 'job starts' : 'jobs start') + ' later today.'}`}
           </p>
         </div>
 
@@ -106,7 +106,7 @@ export default function OverviewPage() {
                 <Figure label="Still due" value={formatRupees(data.totals.outstanding_paise)} note="All open invoices" />
                 <Figure label="Land worked" value={`${data.totals.acres_worked} ac`} />
               </div>
-              <MoneyChart series={data.series} />
+              <>{data.series.length ? <MoneyChart series={data.series} /> : <p className="text-sm text-ink-soft">Historical chart data is unavailable.</p>}</>
             </div>
           )}
         </Panel>
@@ -124,7 +124,7 @@ export default function OverviewPage() {
                       <span className="tabular font-semibold">{formatRupees(v.outstanding_paise)}</span>
                     </div>
                     <p className="mt-0.5 truncate text-[0.8125rem] text-ink-soft">
-                      {v.farmers.map((f) => `${f.name} ${formatRupees(f.outstanding_paise)}`).join(', ')}
+                      {v.farmers?.map((f) => `${f.name} ${formatRupees(f.outstanding_paise)}`).join(', ')}
                     </p>
                   </li>
                 ))}
