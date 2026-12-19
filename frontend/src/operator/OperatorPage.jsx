@@ -102,6 +102,13 @@ export default function OperatorPage() {
     if (!draft && navigator.onLine) await sync();
   }
 
+  async function handleSignOut() {
+  const queued = assigned.filter(record => record.inspection_status === 'QUEUED').length;
+  if (queued > 0 && !window.confirm(queued + ' finding(s) are still waiting to be sent. They stay on this device and send the next time you sign in. Sign out now?')) return;
+  try { await clearAssignments(cacheKey); } catch { /* cache is only a convenience */ }
+  signOut();
+}
+  
   return <main className="operator-shell member4-workspace">
     <header className="operator-header">
       <div className="operator-brand"><span className="brand-mark">K</span> Krishora AI</div>
