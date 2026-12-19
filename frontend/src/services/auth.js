@@ -157,6 +157,21 @@ export async function signIn(email, password) {
 }
 
 export function signOut() {
+  let token = null
+  try {
+    token = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null')?.access_token ?? null
+  } catch {
+    // Unreadable session: nothing to revoke.
+  }
   setAuthToken(null)
   persist(null)
+  // Also end the session on the server so the token can't be reused. Best effort:
+  // signing out must still work with no signal, so a failure here is ignored.
+  if (!USE_MOCKS && SUPABASE_URL && SUPABASE_KEY && token) {
+    fetch(`${SUPABASE_URL}/auth/v1/logout`, {
+      method: 'POST',
+      headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${token}` },
+      keepalive: true,
+    }).catch(() => {})
+  }
 }
