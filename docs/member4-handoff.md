@@ -1,0 +1,24 @@
+# Member 4 field operations
+
+## Current preview
+
+The operator dashboard shows synthetic assignments, inspection forms, drafts,
+photos and submitted history. Findings are stored in browser IndexedDB. The
+farmer simulator creates local callback, Hindi message and confirmation events.
+
+## Integration status
+
+These components replace the Member 4 placeholders in the frontend. They
+currently use fixed synthetic records. Live assignment retrieval, database
+submission and offline synchronization remain pending. The actual area field
+required by the backend contract still needs to be agreed with the team.
+
+The simulator sends no real calls or SMS. Diesel, breakdown, maintenance and
+tool rental workflows remain pending. The existing shared app owns navigation,
+layout and account handling.
+
+## Files
+
+Add the supporting components in the operator and farmer-simulator folders.
+Replace only OperatorApp.jsx and SimulatorApp.jsx after checking the team's
+latest versions. Keep App.jsx, main.jsx, shared styles and backend files intact.
