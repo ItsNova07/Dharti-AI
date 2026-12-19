@@ -1,0 +1,252 @@
+@import '@fontsource-variable/urbanist';
+@import 'tailwindcss';
+
+/*
+  Krishora design tokens.
+  Paper + white surfaces for office work; deep field green is reserved for
+  "the field" panels; lime is only ever the affirmative action or the live state.
+*/
+@theme {
+  --font-sans: 'Urbanist Variable', 'Nirmala UI', 'Noto Sans Devanagari', system-ui, sans-serif;
+
+  --color-paper: #ecede6;
+  --color-paper-deep: #e2e4da;
+  --color-surface: #ffffff;
+  --color-inset: #f5f6f1;
+  --color-line: #dcded4;
+  --color-ink: #1b1d16;
+  --color-ink-soft: #5c6156;
+  --color-ink-faint: #8b9084;
+
+  --color-field-950: #13251a;
+  --color-field-900: #1f3a24;
+  --color-field-800: #2b4a2e;
+  --color-field-600: #4f6e43;
+  --color-field-300: #a9bd94;
+  --color-field-100: #e3ead9;
+
+  --color-lime: #d4ec5c;
+  --color-lime-deep: #c2db48;
+  --color-lime-ink: #2a3606;
+
+  --color-amber: #9a6410;
+  --color-amber-soft: #f5e9cc;
+  --color-clay: #a63d2a;
+  --color-clay-soft: #f6dfd8;
+  --color-sky: #34607f;
+  --color-sky-soft: #dde8ef;
+  --color-sand: #6b5320;
+  --color-sand-soft: #ece3cf;
+
+  --radius-panel: 28px;
+  --radius-card: 20px;
+  --radius-control: 14px;
+
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@layer base {
+  html {
+    font-size: 100%;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-paper text-ink antialiased;
+    font-family: var(--font-sans);
+    font-size: 0.9375rem;
+    line-height: 1.5;
+    font-feature-settings: 'ss01';
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-field-600);
+    outline-offset: 2px;
+  }
+  button {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@utility display {
+  font-weight: 300;
+  letter-spacing: -0.035em;
+  line-height: 1;
+}
+
+@utility glass {
+  background: rgb(255 255 255 / 0.16);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  border: 1px solid rgb(255 255 255 / 0.22);
+}
+
+@utility glass-light {
+  background: rgb(250 251 246 / 0.86);
+  backdrop-filter: blur(16px) saturate(150%);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+  border: 1px solid rgb(255 255 255 / 0.7);
+}
+
+@utility press {
+  transition: transform 120ms var(--ease-out-soft), background-color 160ms ease, color 160ms ease,
+    box-shadow 160ms ease;
+  &:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .glass {
+    background: var(--color-field-800);
+    backdrop-filter: none;
+  }
+  .glass-light {
+    background: var(--color-surface);
+    backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    transition-duration: 1ms !important;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .page-arrival {
+    animation: page-arrival 240ms var(--ease-out-soft);
+  }
+
+  nav a[aria-current="page"] svg {
+    animation: nav-settle 220ms var(--ease-out-soft);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  button.press:enabled:hover:not(:active) {
+    transform: translateY(-1px);
+  }
+}
+
+@keyframes page-arrival {
+  from {
+    opacity: 0.45;
+    transform: translateY(8px);
+  }
+}
+
+@media (width < 64rem) and (prefers-reduced-motion: no-preference) {
+  main .page-arrival {
+    animation: tab-page-slide 320ms var(--ease-out-soft);
+  }
+  main:has(.page-arrival) {
+    overflow-x: clip;
+  }
+}
+
+@keyframes tab-page-slide {
+  from {
+    opacity: 0.35;
+    transform: translateX(24px);
+  }
+}
+
+@keyframes nav-settle {
+  from {
+    transform: scale(0.88);
+  }
+}
+
+.login-fields {
+  background-image: radial-gradient(ellipse at top right, rgb(157 178 106 / 0.15), transparent 55%),
+    repeating-radial-gradient(ellipse at 110% 105%, transparent 0 24px, rgb(54 86 54 / 0.035) 25px, transparent 26px 39px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+
+  .login-submit:not([aria-busy="true"]) svg { transition: translate 180ms ease; }
+  .login-submit:is(:hover, :focus-visible):not([aria-busy="true"]) svg { translate: 3px 0; }
+}
+
+.tractor-border {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.border-truck {
+  position: absolute;
+  width: 40px;
+  transform: translate(-50%, -50%) rotate(var(--heading));
+}
+.truck-bottom { --heading: 0deg; bottom: 0; top: calc(100% - 14px); left: 50%; }
+.truck-top { --heading: 180deg; top: 14px; left: 50%; }
+.truck-right { --heading: -90deg; left: calc(100% - 14px); top: 50%; }
+.truck-left { --heading: 90deg; left: 14px; top: 50%; }
+@media (prefers-reduced-motion: no-preference) {
+  .truck-bottom, .truck-top { animation: truck-horizontal 15s linear infinite; }
+  .truck-left, .truck-right { animation: truck-vertical 15s linear infinite; }
+  .truck-top, .truck-right { animation-direction: reverse; }
+  .tractor-wheel { animation: spin linear infinite; transform-origin: 0 0; }
+}
+@keyframes truck-horizontal {
+  0% { left: 48px; opacity: 0; }
+  5%, 95% { opacity: 1; }
+  100% { left: calc(100% - 48px); opacity: 0; }
+}
+@keyframes truck-vertical {
+  0% { top: 48px; opacity: 0; }
+  5%, 95% { opacity: 1; }
+  100% { top: calc(100% - 48px); opacity: 0; }
+}
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+}
+
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .overview-panels section {
+      animation: overview-reveal 1s ease-out both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 100px;
+    }
+  }
+}
+
+@keyframes overview-reveal {
+  from { opacity: 0.65; translate: 0 12px; }
+  to { opacity: 1; translate: 0 0; }
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes shake {
+  20%,
+  60% {
+    transform: translateX(-4px);
+  }
+  40%,
+  80% {
+    transform: translateX(4px);
+  }
+}
+
