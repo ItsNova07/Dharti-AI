@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import './operator.css';
-import { saveAssignments, readAssignments } from './assignmentStore.js';
+import { saveAssignments, readAssignments, clearAssignments } from './assignmentStore.js';
 import FieldOperations from './FieldOperations.jsx';
 import InspectionForm from './InspectionForm.jsx';
 import { readFindings, saveFinding } from './inspectionStore.js';
@@ -15,7 +15,7 @@ import { useAuth } from '../auth/AuthContext.jsx';
 
 
 export default function OperatorPage() {
-  const { user } = useAuth();
+  const { user, signOut } = useAuth();
   const cacheKey = 'krishora-assignments-' + user.email;
   const jobs = useResource(async signal => {
     try {
