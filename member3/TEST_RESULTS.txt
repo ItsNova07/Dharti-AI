@@ -1,0 +1,25 @@
+test_block (test_intelligence.Contract.test_block) ... ok
+test_crop_exception (test_intelligence.Contract.test_crop_exception) ... ok
+test_fixture (test_intelligence.Contract.test_fixture) ... ok
+test_fuel (test_intelligence.Contract.test_fuel) ... ok
+test_recover (test_intelligence.Contract.test_recover) ... ok
+test_shared_resources (test_intelligence.Contract.test_shared_resources) ... ok
+test_unverified (test_intelligence.Contract.test_unverified) ... ok
+test_voice (test_intelligence.Contract.test_voice) ... ok
+test_recovery (test_member3.Tests.test_recovery) ... ok
+test_route (test_member3.Tests.test_route) ... ok
+test_voice (test_member3.Tests.test_voice) ... ok
+test_agent (test_operations.Operations.test_agent) ... ok
+test_ai_report (test_operations.Operations.test_ai_report) ... ok
+test_photo (test_operations.Operations.test_photo) ... ok
+test_retry_and_conflict (test_operations.Operations.test_retry_and_conflict) ... ok
+test_supabase (test_operations.Operations.test_supabase) ... ok
+test_afternoon (test_voice.VoiceTests.test_afternoon) ... ok
+test_missing_key (test_voice.VoiceTests.test_missing_key) ... ok
+test_no_speech (test_voice.VoiceTests.test_no_speech) ... ok
+test_provider_errors (test_voice.VoiceTests.test_provider_errors) ... ok
+
+----------------------------------------------------------------------
+Ran 20 tests in 0.267s
+
+OK
