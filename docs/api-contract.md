@@ -79,7 +79,7 @@ Verifying a booking sends an SMS with the queue number and an **estimated** pric
 
 ## Member 3: AI and scheduling
 
-`backend/member3.py` is a copy of `member3/backend/member3.py` on `main` with three changes. `draft()` keeps a date that the AI returns with a time, and tells the AI what कल and परसों mean. `draft()` also returns `service_time`, the spoken start time as `HH:MM`. `schedule()` carries on without a forecast and lists those jobs in `weather_unchecked`. Keep all three when copying a newer version. The root `member3.py` is an older version. Office sign-in protects its routes here, so `MEMBER3_KEY` is not needed.
+`backend/member3.py` is a copy of `examples/member3/backend/member3.py` on `main` with three changes. `draft()` keeps a date that the AI returns with a time, and tells the AI what कल and परसों mean. `draft()` also returns `service_time`, the spoken start time as `HH:MM`. `schedule()` carries on without a forecast and lists those jobs in `weather_unchecked`. Keep all three when copying a newer version. The archived `archive/member3-v1/member3.py` is an older version. Office sign-in protects its routes here, so `MEMBER3_KEY` is not needed.
 
 Do not use `/member3/records`, `/report` or `/ask` for real totals. They keep a separate job log, so they can disagree with `/payments` and `/reports/dashboard`.
 

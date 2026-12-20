@@ -1,4 +1,6 @@
-# Krishora Member 3
+# Member 3 prototype (archived)
+
+For current development use the [shared backend](../../backend). For the newer demo see [examples/member3](../../examples/member3/README.md).
 
 Run from this folder with Python 3.11 in PowerShell.
 

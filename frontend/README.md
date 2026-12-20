@@ -1,4 +1,4 @@
-# Krishora frontend
+# Dharti AI frontend
 
 One React + Vite app for all three groups: office staff (`/admin`, Member 1), operators (`/operator`, Member 4) and the farmer phone simulator (`/simulator`, Member 4).
 
@@ -10,13 +10,13 @@ npm run build
 npm test         # Vitest
 ```
 
-## Sample data until the backend is up
+## Sample data
 
 `VITE_USE_MOCKS=true` answers every API call from `src/services/mock/` with synthetic records that follow the README demo (Ramesh's draft, T-01 conflict, partial payments). Set it to `false` and point `VITE_API_BASE_URL` at FastAPI to use the real backend. No component changes are needed.
 
 ## Signing in
 
-Staff and admins can open the office pages. Operators and admins can open `/operator`. Farmers never sign in.
+Staff and admins can open the office pages and run the phone simulator on behalf of farmers. Operators use `/operator`.
 
 With sample data on, the login page lists three sample accounts (password `krishora-demo`). Staff can verify bookings and ask for slots; only admins approve slots and change queue order. With sample data off, sign-in goes to Supabase Auth, and each user's role must be set in `app_metadata.role` (`staff`, `admin` or `operator`) by the backend. The backend must enforce the same permissions; the frontend only hides buttons.
 

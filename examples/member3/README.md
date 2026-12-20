@@ -1,4 +1,4 @@
-# Dhatri AI — Member 3 consolidated package
+# Dharti AI — Standalone Member 3 demo
 
 Windows: extract, double-click Start Dhatri.cmd, enter an OpenAI API key privately or press Enter for offline demo. Open http://127.0.0.1:8035/ or /docs. Python 3.11 or 3.12 recommended. Internet required for initial installation and live providers.
 
