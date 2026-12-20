@@ -1,7 +1,7 @@
 import clsx from 'clsx'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
-import { CalendarClock, Inbox, IndianRupee, LayoutGrid, LogOut, Smartphone, Tractor } from 'lucide-react'
+import { CalendarClock, Inbox, IndianRupee, LayoutGrid, LogOut, Tractor } from 'lucide-react'
 import { useAuth } from '../auth/AuthContext.jsx'
 import { ROLES } from '../services/auth.js'
 import BrandMark from '../components/BrandMark.jsx'
@@ -76,15 +76,9 @@ function Sidebar({ counts, user, onSignOut }) {
       </nav>
 
       <div className="mt-auto flex flex-col gap-4">
-        <div className="px-2">
-          <p className="mb-1.5 text-[0.75rem] text-ink-faint">Other screens</p>
-          {user.role === 'admin' && <a href="/operator" className="flex h-8 items-center gap-2 text-[0.8125rem] text-ink-soft hover:text-ink">
+        {user.role === 'admin' && <div className="px-2"><a href="/operator" className="flex h-8 items-center gap-2 text-[0.8125rem] text-ink-soft hover:text-ink">
             <Tractor className="size-3.5" strokeWidth={1.6} aria-hidden /> Operator app
-          </a>}
-          <a href="/simulator" className="flex h-8 items-center gap-2 text-[0.8125rem] text-ink-soft hover:text-ink">
-            <Smartphone className="size-3.5" strokeWidth={1.6} aria-hidden /> Farmer phone simulator
-          </a>
-        </div>
+          </a></div>}
         <div className="flex items-center gap-3 rounded-full bg-surface/70 p-1.5">
           <span className="grid size-9 shrink-0 place-items-center rounded-full bg-field-100 text-[0.75rem] font-bold text-field-800">
             {user.initials}
