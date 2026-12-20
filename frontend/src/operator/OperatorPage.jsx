@@ -11,6 +11,9 @@ import { toOperatorCard } from './jobAdapter.js';
 import { offlineQueue } from './offlineQueue.js';
 import { reportPayload } from './reportPayload.js';
 import { newClientEventId } from '../services/api.js';
+import { LogOut } from 'lucide-react';
+import Button from '../components/Button.jsx';
+import BrandMark from '../components/BrandMark.jsx';
 import { useAuth } from '../auth/AuthContext.jsx';
 
 
@@ -18,6 +21,7 @@ export default function OperatorPage() {
   const { user, signOut } = useAuth();
   const cacheKey = 'krishora-assignments-' + user.email;
   const jobs = useResource(async signal => {
+    if (user.role !== 'operator') return [];
     try {
       const data = await api.myJobs({ signal });
       await saveAssignments(cacheKey, data);
@@ -103,17 +107,16 @@ export default function OperatorPage() {
   }
 
   async function handleSignOut() {
-  const queued = assigned.filter(record => record.inspection_status === 'QUEUED').length;
-  if (queued > 0 && !window.confirm(queued + ' finding(s) are still waiting to be sent. They stay on this device and send the next time you sign in. Sign out now?')) return;
-  try { await clearAssignments(cacheKey); } catch { /* cache is only a convenience */ }
-  signOut();
-}
-  
+    const queued = assigned.filter(record => record.inspection_status === 'QUEUED').length;
+    if (queued > 0 && !window.confirm(queued + ' finding(s) are still waiting to be sent. They stay on this device and send the next time you sign in. Sign out now?')) return;
+    try { await clearAssignments(cacheKey); } catch { /* cache is only a convenience */ }
+    signOut();
+  }
+
   return <main className="operator-shell member4-workspace">
     <header className="operator-header">
-      <div className="operator-brand"><span className="brand-mark">K</span> Krishora AI</div>
-      <span className="operator-badge">Operator workspace</span>
-      <button className="signout-button" onClick={handleSignOut}>Sign out</button>
+      <BrandMark light />
+      <Button variant="on-dark" size="sm" icon={LogOut} onClick={handleSignOut}>Log out</Button>
     </header>
     {operations ? <><button onClick={() => setOperations(false)}>Back to assignments</button><FieldOperations/></> : selected ? <InspectionForm key={selected.id} record={selected}
       onClose={() => setSelected(null)} onSave={saveInspection}/> :
@@ -142,8 +145,10 @@ export default function OperatorPage() {
         </nav>
         <p role="status">{online ? 'Online' : 'Offline'} · {assigned.filter(x => x.inspection_status === 'QUEUED').length} queued</p>
         {notice && <p role="status">{notice}</p>}
-        <button className="back-button" onClick={sync}>Retry queued submissions</button>
-        <button className="back-button" onClick={() => jobs.reload()}>Refresh assignments</button>
+        <div className="form-actions">
+          <button className="back-button" onClick={sync}>Retry queued submissions</button>
+          <button className="back-button" onClick={() => jobs.reload()}>Refresh assignments</button>
+        </div>
         <div className="inspection-list">
           {visible.map(record => <article className="job-card" key={record.id}>
             <div className="job-card-top"><span className="job-status">{record.inspection_status.replaceAll('_', ' ')}</span><span>{record.id}</span></div>

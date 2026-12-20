@@ -8,7 +8,8 @@ import SearchField, { matchesSearch, NoMatches } from '../../components/SearchFi
 import StatusBadge from '../../components/StatusBadge.jsx'
 import { Detail, EmptyState, ErrorState, PageHeader, Panel, SegmentedControl, Skeleton } from '../../components/ui.jsx'
 import { useResource } from '../../hooks/useResource.js'
-import { api } from '../../services/api.js'
+import InvoiceForm from './InvoiceForm.jsx'
+import { api, USE_MOCKS } from '../../services/api.js'
 import { BOOKING_STATUS, serviceLabel } from '../../services/catalog.js'
 import { formatAcres, formatDate, formatDateTime, formatMinutes, formatRelative, formatTime } from '../../services/format.js'
 
@@ -16,7 +17,7 @@ const EMPTY = []
 const STAGES = ['SCHEDULED', 'IN_PROGRESS', 'AWAITING_CONFIRMATION', 'COMPLETED']
 
 const FILTERS = [
-  { value: 'active', label: 'Today', match: (j) => j.status === 'SCHEDULED' || j.status === 'IN_PROGRESS' },
+  { value: 'active', label: 'Open', match: (j) => j.status === 'SCHEDULED' || j.status === 'IN_PROGRESS' },
   { value: 'confirm', label: 'Awaiting call', match: (j) => j.status === 'AWAITING_CONFIRMATION' },
   { value: 'done', label: 'Completed', match: (j) => j.status === 'COMPLETED' },
   { value: 'all', label: 'All', match: () => true },
@@ -44,7 +45,7 @@ function StageTrack({ status, className }) {
 export function billableMinutes(job) {
   if (job.meter_start == null || job.meter_end == null) return null
   const worked = Math.round((job.meter_end - job.meter_start) * 60)
-  return worked - (job.stuck_approved ? job.stuck_minutes : 0)
+  return worked - (job.excluded_minutes ?? (job.stuck_approved ? job.stuck_minutes : 0))
 }
 
 function SyncNote({ job }) {
@@ -55,8 +56,10 @@ function SyncNote({ job }) {
       </span>
     )
   }
-  if (!job.last_sync_at) return <span>Not started</span>
-  return <span>Synced {formatRelative(job.last_sync_at)}</span>
+  if (job.last_sync_at) return <span>Synced {formatRelative(job.last_sync_at)}</span>
+  if (job.status === 'SCHEDULED') return <span>Not started</span>
+  if (job.status === 'IN_PROGRESS') return <span>Work started</span>
+  return <span>Work finished{job.finished_at ? ` ${formatDateTime(job.finished_at)}` : ''}</span>
 }
 
 function JobRow({ job, onOpen }) {
@@ -233,7 +236,7 @@ export default function JobsPage() {
         title={open ? open.farmer_name : ''}
         subtitle={open ? `${open.job_id}, ${open.village}` : ''}
       >
-        {open ? <JobDetail job={open} /> : null}
+        {open ? <><JobDetail job={open} />{!USE_MOCKS && open.status === 'COMPLETED' && <InvoiceForm job={open} />}</> : null}
       </Drawer>
     </>
   )

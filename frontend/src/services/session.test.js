@@ -16,7 +16,7 @@ it('shares a single refresh across three concurrent unauthorized requests', asyn
     setItem: (key, value) => storage.set(key, value),
   })
   vi.stubGlobal('window', new EventTarget())
-  storage.set('krishora.session', JSON.stringify({
+  storage.set('krishora.live.session', JSON.stringify({
     access_token: 'old', refresh_token: 'refresh', user: { name: 'Demo', role: 'staff' },
   }))
   let refreshes = 0

@@ -1,7 +1,7 @@
 import clsx from 'clsx'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { NavLink, Outlet, useLocation } from 'react-router-dom'
-import { CalendarClock, Inbox, IndianRupee, LayoutGrid, LogOut, Smartphone, Tractor } from 'lucide-react'
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
+import { CalendarClock, Inbox, IndianRupee, LayoutGrid, LogOut, Tractor } from 'lucide-react'
 import { useAuth } from '../auth/AuthContext.jsx'
 import { ROLES } from '../services/auth.js'
 import BrandMark from '../components/BrandMark.jsx'
@@ -43,8 +43,8 @@ function Sidebar({ counts, user, onSignOut }) {
     <aside className="sticky top-0 hidden h-dvh w-[15.5rem] shrink-0 flex-col px-4 pt-6 pb-5 lg:flex">
       <BrandMark className="px-2" />
       <nav aria-label="Office" className="relative mt-10 flex flex-col gap-1">
-        <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-11 rounded-full bg-surface shadow-[0_1px_0_rgb(0_0_0/0.03)] motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out"
-          style={{ transform: `translateY(calc(var(--spacing) * ${12 * activeIndex}))` }} />
+        {activeIndex >= 0 && <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-11 rounded-full bg-surface shadow-[0_1px_0_rgb(0_0_0/0.03)] motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out"
+          style={{ transform: `translateY(calc(var(--spacing) * ${12 * activeIndex}))` }} />}
         {NAV.map(({ to, end, label, icon: Icon, count }) => (
           <NavLink
             key={to}
@@ -77,13 +77,12 @@ function Sidebar({ counts, user, onSignOut }) {
 
       <div className="mt-auto flex flex-col gap-4">
         <div className="px-2">
-          <p className="mb-1.5 text-[0.75rem] text-ink-faint">Other screens</p>
           <a href="/admin/field-operations" className="flex h-8 items-center gap-2 text-[0.8125rem] text-ink-soft hover:text-ink">
             <Tractor className="size-3.5" strokeWidth={1.6} aria-hidden /> Operator reports
           </a>
-          <a href="/simulator" className="flex h-8 items-center gap-2 text-[0.8125rem] text-ink-soft hover:text-ink">
-            <Smartphone className="size-3.5" strokeWidth={1.6} aria-hidden /> Farmer phone simulator
-          </a>
+          {user.role === 'admin' && <a href="/operator" className="flex h-8 items-center gap-2 text-[0.8125rem] text-ink-soft hover:text-ink">
+            <Tractor className="size-3.5" strokeWidth={1.6} aria-hidden /> Operator app
+          </a>}
         </div>
         <div className="flex items-center gap-3 rounded-full bg-surface/70 p-1.5">
           <span className="grid size-9 shrink-0 place-items-center rounded-full bg-field-100 text-[0.75rem] font-bold text-field-800">
@@ -115,12 +114,12 @@ function MobileTabBar({ counts }) {
       aria-label="Office"
       className="glass-light fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 flex justify-between rounded-full p-1.5 shadow-[0_12px_32px_-16px_rgb(19_37_26/0.45)] lg:hidden"
     >
-      <span aria-hidden="true" className="pointer-events-none absolute inset-1.5">
+      {activeIndex >= 0 && <span aria-hidden="true" className="pointer-events-none absolute inset-1.5">
         <span
           className="block h-full rounded-full bg-field-900 motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out"
-          style={{ width: `${100 / NAV.length}%`, transform: `translateX(${Math.max(0, activeIndex) * 100}%)` }}
+          style={{ width: `${100 / NAV.length}%`, transform: `translateX(${activeIndex * 100}%)` }}
         />
-      </span>
+      </span>}
       {NAV.map(({ to, end, short, icon: Icon, count }) => (
         <NavLink
           key={to}
@@ -203,6 +202,9 @@ export default function AdminLayout() {
                 </button>
               </div>
             </header>
+            {user.accountRole === 'owner' && (
+              <div className="px-4 pt-2 sm:px-6"><Link className="text-sm font-semibold text-field-600 hover:underline" to="/admin/accounts">Manage accounts</Link></div>
+            )}
             <main className="px-4 pt-3 pb-32 sm:px-6 lg:pb-8">
               <Outlet />
             </main>

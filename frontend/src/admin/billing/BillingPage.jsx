@@ -9,7 +9,8 @@ import StatusBadge from '../../components/StatusBadge.jsx'
 import { EmptyState, ErrorState, PageHeader, Panel, SegmentedControl, Skeleton } from '../../components/ui.jsx'
 import { useToast } from '../../components/Toast.jsx'
 import { useResource } from '../../hooks/useResource.js'
-import { api, newClientEventId } from '../../services/api.js'
+import KhataPanel from './KhataPanel.jsx'
+import { USE_MOCKS, api, newClientEventId } from '../../services/api.js'
 import { PAYMENT_MODES, serviceLabel } from '../../services/catalog.js'
 import { formatDate, formatDateTime, formatRupees, rupeesToPaise } from '../../services/format.js'
 import { useAdmin } from '../AdminContext.jsx'
@@ -22,7 +23,7 @@ const FILTERS = [
 ]
 
 function PaidBar({ invoice, className }) {
-  const pct = Math.min(100, Math.round((invoice.paid_paise / invoice.total_paise) * 100))
+  const pct = invoice.total_paise === 0 ? 100 : Math.min(100, Math.round((invoice.paid_paise / invoice.total_paise) * 100))
   return (
     <div className={clsx('h-1.5 overflow-hidden rounded-full bg-line', className)} role="meter" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="Share paid">
       <div className="h-full rounded-full bg-field-600 transition-[width] duration-700 ease-[var(--ease-out-soft)]" style={{ width: `${pct}%` }} />
@@ -174,7 +175,7 @@ export default function BillingPage() {
   const totalDue = list.reduce((s, i) => s + i.total_paise - i.paid_paise, 0)
 
   const handlePaid = (updated) => {
-    invoices.setData((all) => all.map((i) => (i.invoice_id === updated.invoice_id ? updated : i)))
+    invoices.setData((all) => all.map((i) => (i.invoice_id === updated.invoice_id ? { ...i, ...updated, farmer_name: i.farmer_name, village: i.village, service: i.service } : i)))
     refreshCounts()
   }
 
@@ -247,6 +248,7 @@ export default function BillingPage() {
         )}
       </Panel>
 
+      {!USE_MOCKS && <KhataPanel />}
       <Drawer
         open={Boolean(open)}
         onClose={() => setOpenId(null)}

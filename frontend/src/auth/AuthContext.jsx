@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
-import { can, refreshSession, restoreSession, ROLES, signIn as authSignIn, signOut as authSignOut } from '../services/auth.js'
+import { can, refreshSession, restoreSession, ROLES, STORAGE_KEY, signIn as authSignIn, signOut as authSignOut } from '../services/auth.js'
 
 const AuthContext = createContext(null)
 
@@ -34,12 +34,12 @@ export function AuthProvider({ children }) {
     timer = window.setTimeout(renew, delay)
     return () => { active = false; window.clearTimeout(timer) }
   }, [session])
-    
+
   useEffect(() => {
     const onRefresh = (event) => setSession(event.detail)
     window.addEventListener('krishora:refresh', onRefresh)
     const onStorage = (e) => {
-      if (e.key !== 'krishora.session') return
+      if (e.key !== STORAGE_KEY) return
       if (e.newValue) {
         setSession(restoreSession())
       } else {

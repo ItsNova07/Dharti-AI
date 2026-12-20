@@ -6,14 +6,15 @@ import FieldMap from '../components/FieldMap.jsx'
 import StatusBadge from '../components/StatusBadge.jsx'
 import { ErrorState, Panel, SegmentedControl, Skeleton } from '../components/ui.jsx'
 import { useResource } from '../hooks/useResource.js'
-import { api, USE_MOCKS } from '../services/api.js'
+import { api } from '../services/api.js'
 import { formatRupees, greetingFor } from '../services/format.js'
+import { historyBuckets, seasonOf } from '../services/moneyHistory.js'
 import { useAdmin } from './AdminContext.jsx'
 import MoneyChart from './MoneyChart.jsx'
 
 const PERIODS = [
-  { value: 'day', label: USE_MOCKS ? 'Days' : 'Today' },
-  { value: 'week', label: USE_MOCKS ? 'Weeks' : 'Week' },
+  { value: 'day', label: 'Days' },
+  { value: 'week', label: 'Weeks' },
   { value: 'season', label: 'Season' },
 ]
 
@@ -81,7 +82,7 @@ function Figure({ label, value, note, className }) {
 export default function OverviewPage() {
   const { counts, staff } = useAdmin()
   const [period, setPeriod] = useState('day')
-  const report = useResource((signal) => api.dashboard(period, { signal }), [period])
+  const report = useResource((signal) => api.moneyReport(period, { signal }), [period])
   const data = report.data
 
   return (
@@ -93,7 +94,7 @@ export default function OverviewPage() {
       <div className="overview-panels grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <Panel
           title="Money in"
-          description={(USE_MOCKS ? { day: 'Last seven days', week: 'Last four weeks', season: 'This rabi season' } : { day: 'Today', week: 'This week', season: 'This season' })[period]}
+          description={{ day: 'Last seven days', week: 'Last four weeks', season: `This ${seasonOf(historyBuckets('day').at(-1).from).name} season so far` }[period]}
           actions={<SegmentedControl label="Period" size="sm" options={PERIODS} value={period} onChange={setPeriod} />}
         >
           {!data ? (
@@ -124,7 +125,7 @@ export default function OverviewPage() {
                       <span className="tabular font-semibold">{formatRupees(v.outstanding_paise)}</span>
                     </div>
                     <p className="mt-0.5 truncate text-[0.8125rem] text-ink-soft">
-                      {v.farmers.map((f) => `${f.name} ${formatRupees(f.outstanding_paise)}`).join(', ')}
+                      {v.farmers?.map((f) => `${f.name} ${formatRupees(f.outstanding_paise)}`).join(', ')}
                     </p>
                   </li>
                 ))}

@@ -5,12 +5,15 @@
 // With VITE_USE_MOCKS=true, requests are answered by src/services/mock/handlers.js
 // instead of the network. Both paths go through the same response/error handling.
 
-import { toLocalInputValue } from './format.js'
 import { mockFetch } from './mock/handlers.js'
+import { moneyHistory } from './moneyHistory.js'
 
 const env = import.meta.env ?? {}
 export const API_BASE_URL = (env.VITE_API_BASE_URL || 'http://localhost:8000/api').replace(/\/$/, '')
 export const USE_MOCKS = env.VITE_USE_MOCKS === 'true'
+
+export const USE_BACKEND_DEMO = !USE_MOCKS && env.DEV && env.VITE_BACKEND_DEMO_AUTH === 'true'
+  && /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/api$/.test(API_BASE_URL)
 
 let authToken = null
 let sessionVersion = 0
@@ -98,6 +101,7 @@ function buildPath(path, query) {
 }
 
 async function request(method, path, { body, query, signal } = {}) {
+  const multipart = body instanceof FormData
   const fullPath = buildPath(path, query)
   let status
   let data
@@ -112,7 +116,7 @@ async function request(method, path, { body, query, signal } = {}) {
       headers: {
         Accept: 'application/json',
         ...(body !== undefined && !(body instanceof FormData) && { 'Content-Type': 'application/json' }),
-        ...(authToken && { Authorization: `Bearer ${authToken}` }),
+        ...(authToken && (USE_BACKEND_DEMO ? { 'X-Demo-Role': authToken } : { Authorization: 'Bearer ' + authToken })),
       },
       body: body instanceof FormData ? body : body !== undefined ? JSON.stringify(body) : undefined,
     })
@@ -152,7 +156,7 @@ export function newClientEventId() {
 // ---------------------------------------------------------------------------
 
 const cleanBooking = (body = {}) => USE_MOCKS ? body : Object.fromEntries(
-  ['farmer_id', 'field_id', 'village', 'service', 'area_acres', 'requested_start', 'missing_fields']
+  ['farmer_id', 'field_id', 'village', 'service', 'area_acres', 'requested_start']
     .filter((key) => Object.hasOwn(body, key))
     .map((key) => [key, body[key]]),
 )
@@ -230,11 +234,11 @@ async function realInvoices(opts) {
 function dashboardCounts(report) {
   const statuses = report.bookings_by_status
   return {
-    drafts_to_review: statuses.PENDING_VERIFICATION,
-    queued: statuses.QUEUED,
-    awaiting_confirmation: statuses.AWAITING_CONFIRMATION,
-    in_field: statuses.IN_PROGRESS,
-    scheduled_today: report.scheduled_today,
+    drafts_to_review: statuses.PENDING_VERIFICATION ?? 0,
+    queued: statuses.QUEUED ?? 0,
+    awaiting_confirmation: statuses.AWAITING_CONFIRMATION ?? 0,
+    in_field: statuses.IN_PROGRESS ?? 0,
+    scheduled_today: report.scheduled_today ?? 0,
   }
 }
 
@@ -267,6 +271,15 @@ async function realDashboard(period, opts) {
 }
 
 export const api = {
+  createAccount: (body) => request('POST', '/accounts', { body }),
+  callbacks: (opts) => request('GET', '/callbacks', opts),
+  translateTranscript: (text) => request('POST', '/ai/translate-transcript', { body: { text } }),
+  extractBooking: (text, audio) => {
+    if (!audio) return request('POST', '/ai/text-booking', { body: { text } })
+    const body = new FormData()
+    body.append('audio', audio)
+    return request('POST', '/ai/voice-booking', { body })
+  },
   health: () => request('GET', '/health'),
 
   // Booking inbox is backed by persisted PENDING_VERIFICATION bookings.
@@ -283,34 +296,29 @@ export const api = {
     const byId = new Map(farmers.map((farmer) => [farmer.id, farmer]))
     return rows.map((booking, index) => ({ ...booking, farmer_name: byId.get(booking.farmer_id)?.name ?? booking.farmer_id, queue_position: booking.queue_position ?? (booking.status === 'QUEUED' ? index + 1 : null) }))
   },
-  createBooking: (draft) => request('POST', '/bookings', { body: { ...cleanBooking(draft), source: draft.source } }),
+  createBooking: (draft) => request('POST', '/bookings', { body: { ...cleanBooking(draft), source: draft.source, missing_fields: draft.missing_fields } }),
   updateBooking: (id, changes) => request('PATCH', `/bookings/${id}`, { body: cleanBooking(changes) }),
   verifyBooking: (id, corrections) =>
     request('POST', `/bookings/${id}/verify`, { body: cleanBooking(corrections) }),
   changePriority: (id, change) => request('POST', `/bookings/${id}/priority`, { body: change }),
 
+  createFarmer: (body) => request('POST', '/farmers', { body }).then((farmer) => ({
+    ...farmer, farmer_id: farmer.id, phone_last4: farmer.phone.slice(-4), fields: [],
+  })),
+  createField: (id, body) => request('POST', '/farmers/' + encodeURIComponent(id) + '/fields', { body })
+    .then((field) => ({ ...field, field_id: field.id })),
+  listQueue: (status, opts) => api.listBookings(status, opts),
   listFarmers: async (opts) => {
     const rows = await request('GET', '/farmers', opts)
     return rows.map(asUiFarmer)
   },
 
-  generateSchedule: async (booking) => {
-    if (USE_MOCKS) return request('POST', '/scheduling/generate', { body: { booking_id: booking.id } })
-    const day = toLocalInputValue(booking.requested_start).slice(0, 10)
-    const [schedule, machines, attachments, operators] = await Promise.all([
-      request('POST', '/scheduling/generate', { body: { day } }),
-      request('GET', '/machines'), request('GET', '/attachments'), request('GET', '/operators'),
-    ])
-    const proposal = schedule.proposals.find((item) => item.booking_id === booking.id)
-    if (!proposal) {
-      const deferred = schedule.deferred.find((item) => item.booking_id === booking.id)
-      throw new ApiError({ status: 409, message: deferred?.reason ?? 'The scheduler could not find a slot for this booking.', detail: deferred ?? schedule })
-    }
-    const machine = machines.find((item) => item.id === proposal.machine_id)
-    const attachment = attachments.find((item) => item.id === proposal.attachment_id)
-    const operator = operators.find((item) => item.id === proposal.operator_id)
-    return { ...proposal, start: proposal.starts_at, end: proposal.ends_at, machine_name: machine?.name ?? proposal.machine_id, attachment_name: attachment?.name ?? null, operator_name: operator?.name ?? proposal.operator_id, work_minutes: Math.round((new Date(proposal.ends_at) - new Date(proposal.starts_at)) / 60000), moved_from_request: new Date(proposal.starts_at) > new Date(booking.requested_start) }
-  },
+  generateSchedule: (bookingId, day, mode) => request('POST', '/scheduling/generate', { body: USE_MOCKS ? { booking_id: bookingId } : { day, mode } }),
+  listOperators: (opts) => request('GET', '/operators', opts),
+  listAttachments: (opts) => request('GET', '/attachments', opts),
+  listMachines: (opts) => request('GET', '/machines', opts),
+  recoverSchedule: (day, mode) => request('POST', '/scheduling/recover', { body: { day, mode } }),
+  setBookingFieldLocation: (id, body) => request('PATCH', '/bookings/' + encodeURIComponent(id) + '/field-location', { body }),
   confirmSchedule: (proposal) => USE_MOCKS
     ? request('POST', '/schedules/confirm', { body: { proposal_id: proposal.proposal_id, booking_id: proposal.booking_id, approved_by: proposal.approved_by } })
     : request('POST', '/schedules/confirm', { body: {
@@ -360,4 +368,15 @@ export const api = {
     return USE_MOCKS ? report.counts : dashboardCounts(report)
   },
   dashboard: (period = 'day', opts) => USE_MOCKS ? request('GET', '/reports/dashboard', { ...opts, query: { period } }) : realDashboard(period, opts),
+  listDues: (opts) => request('GET', '/khata', opts),
+  farmerKhata: (id, opts) => request('GET', '/khata/' + encodeURIComponent(id), opts),
+  /** Overview figures and chart. The backend reports one total, so history is built from the records. */
+  moneyReport: async (period, opts) => {
+    if (USE_MOCKS) return api.dashboard(period, opts)
+    const [report, invoices, jobs] = await Promise.all([
+      api.dashboard('day', opts), request('GET', '/invoices', opts), request('GET', '/jobs', opts),
+    ])
+    const history = moneyHistory(period, invoices, jobs)
+    return { ...report, series: history.series, totals: { ...report.totals, ...history.totals } }
+  },
 }

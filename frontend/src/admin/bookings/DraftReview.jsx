@@ -10,6 +10,7 @@ import { api, USE_MOCKS } from '../../services/api.js'
 import { SERVICES } from '../../services/catalog.js'
 import { formatRupees } from '../../services/format.js'
 import { useAdmin } from '../AdminContext.jsx'
+import NewFarmerForm from './NewFarmerForm.jsx'
 import FieldSummary from './FieldSummary.jsx'
 import { estimateCharge, findMissing, REQUIRED, toFormValues, toPayload } from './draftForm.js'
 
@@ -17,7 +18,7 @@ import { estimateCharge, findMissing, REQUIRED, toFormValues, toPayload } from '
  * Review one booking request: correct what the AI drafted, save it, verify it.
  * POST /bookings (if not saved yet) -> POST /bookings/{id}/verify -> QUEUED.
  */
-export default function DraftReview({ draft, farmers, onSaved, verifiedId, onVerified, onNext, onBack }) {
+export default function DraftReview({ draft, farmers, onFarmerAdded, onSaved, verifiedId, onVerified, onNext, onBack }) {
   const navigate = useNavigate()
   const toast = useToast()
   const { refreshCounts } = useAdmin()
@@ -34,7 +35,8 @@ export default function DraftReview({ draft, farmers, onSaved, verifiedId, onVer
 
   const farmer = farmers.find((f) => f.farmer_id === values.farmer_id)
   const field = farmer?.fields.find((fl) => fl.field_id === values.field_id)
-  const flagged = (key) => draft.missing_fields?.includes(key) && !String(values[key]).trim()
+  const flagged = (key) => draft.missing_fields?.includes(key)
+    && values[key] === toFormValues(draft)[key]
   const dirty = savedValues ? JSON.stringify(savedValues) !== JSON.stringify(values) : true
   const estimate = useMemo(() => estimateCharge(values.service, values.area_acres), [values.service, values.area_acres])
   const locked = Boolean(verified)
@@ -74,7 +76,7 @@ export default function DraftReview({ draft, farmers, onSaved, verifiedId, onVer
     setBusy('save')
     try {
       const payload = toPayload(values, draft.draft_ref)
-      const booking = bookingId ? await api.updateBooking(bookingId, payload) : await api.createBooking({ ...payload, source: draft.source })
+      const booking = bookingId ? await api.updateBooking(bookingId, payload) : await api.createBooking({ ...payload, source: draft.source, missing_fields: draft.missing_fields })
       setBookingId(booking.id)
       onSaved(draft.draft_ref, { ...payload, ...booking })
       setSavedValues(values)
@@ -102,7 +104,7 @@ export default function DraftReview({ draft, farmers, onSaved, verifiedId, onVer
       const payload = toPayload(values, draft.draft_ref)
       let id = bookingId
       if (!id) {
-        const created = await api.createBooking({ ...payload, source: draft.source })
+        const created = await api.createBooking({ ...payload, source: draft.source, missing_fields: draft.missing_fields })
         id = created.id
         setBookingId(id)
         onSaved(draft.draft_ref, { ...payload, ...created })
@@ -134,6 +136,19 @@ export default function DraftReview({ draft, farmers, onSaved, verifiedId, onVer
 
       <FieldSummary draft={draft} values={values} farmer={farmer} field={field} status={status} />
 
+      {!locked && <NewFarmerForm
+        disabled={Boolean(busy)}
+        suggested={!values.farmer_id && draft.can_translate && draft.heard?.farmer ? {
+          name: draft.farmer_name_en ?? draft.heard.farmer,
+          phone: draft.heard.phone,
+          village: draft.village_en ?? values.village,
+        } : null}
+        existingFarmers={farmers}
+        onAdded={(added) => {
+        onFarmerAdded(added)
+        setValues((current) => ({ ...current, farmer_id: added.farmer_id, field_id: added.fields[0].field_id, village: added.village }))
+        setErrors((current) => ({ ...current, farmer_id: undefined, field_id: undefined, village: undefined }))
+      }} />}
       <Panel title="Check the details" description={locked ? 'Verified. These details are now in the queue.' : 'Correct anything the assistant misheard. Amber fields were not in the request.'}>
         <form
           ref={formRef}

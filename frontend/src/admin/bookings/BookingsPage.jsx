@@ -7,7 +7,8 @@ import SearchField, { matchesSearch, NoMatches } from '../../components/SearchFi
 import { serviceLabel } from '../../services/catalog.js'
 import { EmptyState, ErrorState, PageHeader, Skeleton } from '../../components/ui.jsx'
 import { useResource } from '../../hooks/useResource.js'
-import { api } from '../../services/api.js'
+import { api, USE_MOCKS } from '../../services/api.js'
+import BookingIntake from './BookingIntake.jsx'
 import DraftInbox from './DraftInbox.jsx'
 import DraftReview from './DraftReview.jsx'
 
@@ -37,7 +38,10 @@ export default function BookingsPage() {
   const [verifiedRefs, setVerifiedRefs] = useState({})
   const [query, setQuery] = useState('')
 
-  const list = drafts.data ?? EMPTY
+  const list = useMemo(() => {
+    const names = new Map((farmers.data ?? EMPTY).map((farmer) => [farmer.farmer_id, farmer.name]))
+    return (drafts.data ?? EMPTY).map((d) => ({ ...d, farmer_name: names.get(d.farmer_id) ?? d.farmer_name }))
+  }, [drafts.data, farmers.data])
   const selected = list.find((d) => d.draft_ref === draftRef)
   const visible = useMemo(
     () =>
@@ -96,11 +100,13 @@ export default function BookingsPage() {
               : 'Every request has been checked.'
         }
         actions={
-          <Button variant="outline" icon={Plus} onClick={() => addBooking()} disabled={!farmers.data}>
+          <Button variant="outline" icon={Plus} onClick={() => addBooking()} disabled={!farmers.data || drafts.loading}>
             New booking
           </Button>
         }
       />
+
+      {!USE_MOCKS && drafts.data && farmers.data && <BookingIntake onDraft={addBooking} />}
 
       {drafts.error ? <ErrorState error={drafts.error} onRetry={drafts.reload} /> : null}
 
@@ -149,6 +155,9 @@ export default function BookingsPage() {
                 key={selected.draft_ref}
                 draft={selected}
                 farmers={farmers.data}
+                onFarmerAdded={(farmer) => farmers.setData((all) => [
+                  ...all.filter((item) => item.farmer_id !== farmer.farmer_id), farmer,
+                ])}
                 onSaved={handleSaved}
                 verifiedId={verifiedRefs[selected.draft_ref]}
                 onVerified={handleVerified}
