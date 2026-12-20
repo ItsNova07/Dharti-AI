@@ -18,7 +18,7 @@ import { estimateCharge, findMissing, REQUIRED, toFormValues, toPayload } from '
  * Review one booking request: correct what the AI drafted, save it, verify it.
  * POST /bookings (if not saved yet) -> POST /bookings/{id}/verify -> QUEUED.
  */
-export default function DraftReview({ draft, farmers, onFarmerAdded, onSaved, verifiedId, onVerified, onNext, onBack }) {
+export default function DraftReview({ draft, farmers, onFarmerAdded, onSaved, onDeleted, verifiedId, onVerified, onNext, onBack }) {
   const navigate = useNavigate()
   const toast = useToast()
   const { refreshCounts } = useAdmin()
@@ -27,7 +27,7 @@ export default function DraftReview({ draft, farmers, onFarmerAdded, onSaved, ve
   const [savedValues, setSavedValues] = useState(() => (draft.id ? toFormValues(draft) : null))
   const [bookingId, setBookingId] = useState(draft.id)
   const [errors, setErrors] = useState({})
-  const [busy, setBusy] = useState(null) // 'save' | 'verify'
+  const [busy, setBusy] = useState(null) // 'save' | 'verify' | 'delete'
   const [verified, setVerified] = useState(() => verifiedId ? draft : null)
   const [formMessage, setFormMessage] = useState(null)
   const [shakeKey, setShakeKey] = useState(0)
@@ -84,6 +84,20 @@ export default function DraftReview({ draft, farmers, onFarmerAdded, onSaved, ve
       toast.show({ tone: 'success', title: 'Draft saved', body: `Saved as ${booking.id}. It still needs verifying.` })
     } catch (err) {
       handleApiError(err, 'save')
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function deleteDraft() {
+    if (busy || !window.confirm('Delete this draft from Booking requests?')) return
+    setBusy('delete')
+    try {
+      if (bookingId) await api.discardBookingDraft(bookingId)
+      refreshCounts()
+      onDeleted()
+    } catch (err) {
+      handleApiError(err, 'delete')
     } finally {
       setBusy(null)
     }
@@ -263,11 +277,14 @@ export default function DraftReview({ draft, farmers, onFarmerAdded, onSaved, ve
                   </p>
                 )}
               </div>
-              <div className="flex gap-2 max-sm:[&>*]:flex-1">
-                <Button variant="outline" onClick={save} loading={busy === 'save'} disabled={!dirty || busy === 'verify'}>
+              <div className="flex flex-wrap gap-2 max-sm:[&>*]:flex-1">
+                <Button variant="outline" className="text-clay" onClick={deleteDraft} loading={busy === 'delete'} disabled={Boolean(busy)}>
+                  Delete draft
+                </Button>
+                <Button variant="outline" onClick={save} loading={busy === 'save'} disabled={!dirty || Boolean(busy)}>
                   {bookingId && !dirty ? 'Saved' : 'Save draft'}
                 </Button>
-                <Button type="submit" variant="affirm" icon={Check} loading={busy === 'verify'} disabled={busy === 'save'}>
+                <Button type="submit" variant="affirm" icon={Check} loading={busy === 'verify'} disabled={Boolean(busy)}>
                   Verify booking
                 </Button>
               </div>

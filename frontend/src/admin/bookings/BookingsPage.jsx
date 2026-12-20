@@ -160,6 +160,7 @@ export default function BookingsPage() {
                   ...all.filter((item) => item.farmer_id !== farmer.farmer_id), farmer,
                 ])}
                 onSaved={handleSaved}
+                onDeleted={goNext}
                 verifiedId={verifiedRefs[selected.draft_ref]}
                 onVerified={handleVerified}
                 onNext={list.length > 1 ? goNext : undefined}

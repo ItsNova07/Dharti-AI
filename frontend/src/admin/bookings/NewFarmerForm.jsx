@@ -85,8 +85,13 @@ export default function NewFarmerForm({ disabled, onAdded, suggested, existingFa
           ))}
           <FormField label="Field name">{(props) => <TextInput {...props} name="field" required />}</FormField>
           <FormField label="Field area (acres)">{(props) => <TextInput {...props} name="acres" type="number" step="any" min="0.01" required />}</FormField>
-          <FormField label="Field latitude" hint="Needed for scheduling.">{(props) => <TextInput {...props} name="latitude" type="number" step="any" min="-90" max="90" />}</FormField>
-          <FormField label="Field longitude">{(props) => <TextInput {...props} name="longitude" type="number" step="any" min="-180" max="180" />}</FormField>
+          {[['latitude', 'Field latitude', 90], ['longitude', 'Field longitude', 180]].map(([name, label, limit]) => (
+            <label key={name} className={`flex items-center gap-2 text-[0.8125rem] font-semibold text-ink ${name === 'latitude' ? 'sm:col-start-1' : ''}`}>
+              <span className="shrink-0">{label}</span>
+              <TextInput className="min-w-0" name={name} type="number" step="any" min={-limit} max={limit} aria-describedby="field-location-hint" />
+            </label>
+          ))}
+          <p id="field-location-hint" className="text-[0.8125rem] leading-snug text-ink-soft sm:col-span-2">Latitude and longitude are needed for scheduling.</p>
         </fieldset>
         {error && <p role="alert" className="text-sm text-clay">{error}</p>}
         <div className="flex flex-wrap gap-2">

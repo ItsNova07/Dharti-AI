@@ -299,6 +299,9 @@ export const api = {
   updateBooking: (id, changes) => request('PATCH', `/bookings/${id}`, { body: cleanBooking(changes) }),
   verifyBooking: (id, corrections) =>
     request('POST', `/bookings/${id}/verify`, { body: cleanBooking(corrections) }),
+  discardBookingDraft: (id) => request('POST', `/bookings/${encodeURIComponent(id)}/cancel`, {
+    body: { reason: 'Draft deleted from booking requests', draft_only: true },
+  }),
   changePriority: (id, change) => request('POST', `/bookings/${id}/priority`, { body: change }),
 
   createFarmer: (body) => request('POST', '/farmers', { body }).then((farmer) => ({
@@ -328,7 +331,8 @@ export const api = {
   } }),
 
   listJobs: (opts) => USE_MOCKS ? request('GET', '/jobs', opts) : realJobs(opts),
-  myJobs: (opts) => request('GET', '/jobs/today', opts),
+  myJobs: (opts) => request('GET', '/jobs/mine', opts),
+  waitingJobs: (opts) => request('GET', '/jobs/waiting', opts),
   voiceBooking: (file) => { const body = new FormData(); body.append('audio', file); return request('POST', '/ai/voice-booking', { body }) },
   returnToService: id => request('POST', `/machines/${id}/return-to-service`),
   callback: body => request('POST', '/callbacks', { body }),
