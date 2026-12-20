@@ -6,7 +6,7 @@ import Button from '../../components/Button.jsx'
 import { FormField, Select, TextArea, TextInput, UnitInput } from '../../components/Form.jsx'
 import { Panel } from '../../components/ui.jsx'
 import { useToast } from '../../components/Toast.jsx'
-import { api } from '../../services/api.js'
+import { api, USE_MOCKS } from '../../services/api.js'
 import { SERVICES } from '../../services/catalog.js'
 import { formatRupees } from '../../services/format.js'
 import { useAdmin } from '../AdminContext.jsx'
@@ -235,9 +235,10 @@ export default function DraftReview({ draft, farmers, onFarmerAdded, onSaved, ve
               {(p) => <TextInput {...p} name="village" value={values.village} onChange={set('village')} autoComplete="off" />}
             </FormField>
 
-            <FormField label="Notes for the operator" className="sm:col-span-2" hint="Optional. Shown on the operator's job card.">
+            {/* The backend has nowhere to save notes yet, so only sample data offers them. */}
+            {USE_MOCKS && <FormField label="Notes for the operator" className="sm:col-span-2" hint="Optional. Shown on the operator's job card.">
               {(p) => <TextArea {...p} name="notes" rows={2} value={values.notes} onChange={set('notes')} placeholder="Gate is on the canal side" />}
-            </FormField>
+            </FormField>}
           </fieldset>
 
           {verified ? (

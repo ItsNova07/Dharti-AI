@@ -3,6 +3,7 @@ import Button from '../../components/Button.jsx'
 import { FormField, TextInput } from '../../components/Form.jsx'
 import { Panel } from '../../components/ui.jsx'
 import { api } from '../../services/api.js'
+import { farFieldKm, farFieldWarning } from '../../services/fieldDistance.js'
 
 const comparable = (value) => value?.trim().normalize('NFKC').toLowerCase()
 const phoneDigits = (value) => value?.replace(/\D/g, '').slice(-10)
@@ -18,6 +19,7 @@ export default function NewFarmerForm({ disabled, onAdded, suggested, existingFa
   const [farmer, setFarmer] = useState(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [keptLocation, setKeptLocation] = useState('')
 
   async function submit(event) {
     event.preventDefault()
@@ -41,6 +43,14 @@ export default function NewFarmerForm({ disabled, onAdded, suggested, existingFa
       setError('A farmer already has this name and phone. Select that record in the booking form.')
       return
     }
+    const location = latitude && longitude ? { lat: Number(latitude), lon: Number(longitude) } : null
+    const key = `${latitude},${longitude}`
+    const km = farFieldKm(location, existingFarmers)
+    if (km && keptLocation !== key) {
+      setKeptLocation(key)
+      setError(farFieldWarning(km))
+      return
+    }
     setBusy(true)
     setError('')
     try {
@@ -48,7 +58,7 @@ export default function NewFarmerForm({ disabled, onAdded, suggested, existingFa
       setFarmer(saved)
       const field = await api.createField(saved.farmer_id, {
         name: fieldName, village, area_acres: Number(data.get('acres')),
-        ...(latitude && longitude && { lat: Number(latitude), lon: Number(longitude) }),
+        ...location,
       })
       onAdded({ ...saved, fields: [field] })
       setFarmer(null)

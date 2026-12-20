@@ -6,6 +6,7 @@
 // instead of the network. Both paths go through the same response/error handling.
 
 import { mockFetch } from './mock/handlers.js'
+import { moneyHistory } from './moneyHistory.js'
 
 const env = import.meta.env ?? {}
 export const API_BASE_URL = (env.VITE_API_BASE_URL || 'http://localhost:8000/api').replace(/\/$/, '')
@@ -170,6 +171,13 @@ export const api = {
   // Bookings — Member 2
   listDrafts: (opts) => USE_MOCKS ? request('GET', '/bookings/drafts', opts) : api.listBookings('PENDING_VERIFICATION', opts).then((rows) => rows.map(draftView)), // assumed
   listBookings: (status, opts) => request('GET', '/bookings', { ...opts, query: { status } }).then((rows) => USE_MOCKS ? rows : rows.map((row, i) => ({ ...row, queue_position: i + 1 }))), // assumed
+  /** Bookings waiting in the schedule, with the farmer's name added. */
+  listQueue: async (status, opts) => {
+    const rows = await api.listBookings(status, opts)
+    if (USE_MOCKS || !rows.length) return rows
+    const farmers = await api.listFarmers(opts)
+    return rows.map((row) => ({ ...row, farmer_name: farmers.find((farmer) => farmer.farmer_id === row.farmer_id)?.name }))
+  },
   createBooking: (draft) => request('POST', '/bookings', { body: USE_MOCKS ? draft : { ...bookingDetails(draft), missing_fields: draft.missing_fields ?? [] } }),
   updateBooking: (id, changes) => request('PATCH', `/bookings/${id}`, { body: USE_MOCKS ? changes : bookingDetails(changes) }), // assumed
   verifyBooking: (id, corrections) => request('POST', `/bookings/${id}/verify`, { body: USE_MOCKS ? corrections : bookingDetails(corrections) }),
@@ -264,6 +272,15 @@ export const api = {
   },
 
   // Reports — Member 2
+  /** Overview figures and chart. The backend reports one total, so history is built from the records. */
+  moneyReport: async (period, opts) => {
+    if (USE_MOCKS) return api.dashboard(period, opts)
+    const [report, invoices, jobs] = await Promise.all([
+      api.dashboard('day', opts), request('GET', '/invoices', opts), request('GET', '/jobs', opts),
+    ])
+    const history = moneyHistory(period, invoices, jobs)
+    return { ...report, series: history.series, totals: { ...report.totals, ...history.totals } }
+  },
   dashboard: (period = 'day', opts) => (async () => {
     const report = await request('GET', '/reports/dashboard', { ...opts, query: { period } })
     if (USE_MOCKS) return report

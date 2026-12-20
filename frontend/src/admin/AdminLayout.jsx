@@ -43,8 +43,8 @@ function Sidebar({ counts, user, onSignOut }) {
     <aside className="sticky top-0 hidden h-dvh w-[15.5rem] shrink-0 flex-col px-4 pt-6 pb-5 lg:flex">
       <BrandMark className="px-2" />
       <nav aria-label="Office" className="relative mt-10 flex flex-col gap-1">
-        <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-11 rounded-full bg-surface shadow-[0_1px_0_rgb(0_0_0/0.03)] motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out"
-          style={{ transform: `translateY(calc(var(--spacing) * ${12 * activeIndex}))` }} />
+        {activeIndex >= 0 && <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-11 rounded-full bg-surface shadow-[0_1px_0_rgb(0_0_0/0.03)] motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out"
+          style={{ transform: `translateY(calc(var(--spacing) * ${12 * activeIndex}))` }} />}
         {NAV.map(({ to, end, label, icon: Icon, count }) => (
           <NavLink
             key={to}
@@ -109,12 +109,12 @@ function MobileTabBar({ counts }) {
       aria-label="Office"
       className="glass-light fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 flex justify-between rounded-full p-1.5 shadow-[0_12px_32px_-16px_rgb(19_37_26/0.45)] lg:hidden"
     >
-      <span aria-hidden="true" className="pointer-events-none absolute inset-1.5">
+      {activeIndex >= 0 && <span aria-hidden="true" className="pointer-events-none absolute inset-1.5">
         <span
           className="block h-full rounded-full bg-field-900 motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out"
-          style={{ width: `${100 / NAV.length}%`, transform: `translateX(${Math.max(0, activeIndex) * 100}%)` }}
+          style={{ width: `${100 / NAV.length}%`, transform: `translateX(${activeIndex * 100}%)` }}
         />
-      </span>
+      </span>}
       {NAV.map(({ to, end, short, icon: Icon, count }) => (
         <NavLink
           key={to}

@@ -38,7 +38,10 @@ export default function BookingsPage() {
   const [verifiedRefs, setVerifiedRefs] = useState({})
   const [query, setQuery] = useState('')
 
-  const list = drafts.data ?? EMPTY
+  const list = useMemo(() => {
+    const names = new Map((farmers.data ?? EMPTY).map((farmer) => [farmer.farmer_id, farmer.name]))
+    return (drafts.data ?? EMPTY).map((d) => ({ ...d, farmer_name: names.get(d.farmer_id) ?? d.farmer_name }))
+  }, [drafts.data, farmers.data])
   const selected = list.find((d) => d.draft_ref === draftRef)
   const visible = useMemo(
     () =>

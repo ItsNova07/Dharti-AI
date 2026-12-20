@@ -8,6 +8,7 @@ import { ErrorState, Panel, SegmentedControl, Skeleton } from '../components/ui.
 import { useResource } from '../hooks/useResource.js'
 import { api } from '../services/api.js'
 import { formatRupees, greetingFor } from '../services/format.js'
+import { historyBuckets, seasonOf } from '../services/moneyHistory.js'
 import { useAdmin } from './AdminContext.jsx'
 import MoneyChart from './MoneyChart.jsx'
 
@@ -81,7 +82,7 @@ function Figure({ label, value, note, className }) {
 export default function OverviewPage() {
   const { counts, staff } = useAdmin()
   const [period, setPeriod] = useState('day')
-  const report = useResource((signal) => api.dashboard(period, { signal }), [period])
+  const report = useResource((signal) => api.moneyReport(period, { signal }), [period])
   const data = report.data
 
   return (
@@ -93,7 +94,7 @@ export default function OverviewPage() {
       <div className="overview-panels grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <Panel
           title="Money in"
-          description={{ day: 'Last seven days', week: 'Last four weeks', season: 'This rabi season' }[period]}
+          description={{ day: 'Last seven days', week: 'Last four weeks', season: `This ${seasonOf(historyBuckets('day').at(-1).from).name} season so far` }[period]}
           actions={<SegmentedControl label="Period" size="sm" options={PERIODS} value={period} onChange={setPeriod} />}
         >
           {!data ? (
@@ -106,7 +107,7 @@ export default function OverviewPage() {
                 <Figure label="Still due" value={formatRupees(data.totals.outstanding_paise)} note="All open invoices" />
                 <Figure label="Land worked" value={`${data.totals.acres_worked} ac`} />
               </div>
-              <>{data.series.length ? <MoneyChart series={data.series} /> : <p className="text-sm text-ink-soft">Historical chart data is unavailable.</p>}</>
+              <MoneyChart series={data.series} />
             </div>
           )}
         </Panel>

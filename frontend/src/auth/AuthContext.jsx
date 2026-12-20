@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
-import { can, restoreSession, ROLES, signIn as authSignIn, signOut as authSignOut } from '../services/auth.js'
+import { can, restoreSession, ROLES, signIn as authSignIn, signOut as authSignOut, STORAGE_KEY } from '../services/auth.js'
 
 const AuthContext = createContext(null)
 
@@ -25,10 +25,10 @@ export function AuthProvider({ children }) {
       document.removeEventListener('visibilitychange', checkExpiry)
     }
   }, [session])
-    
+
   useEffect(() => {
     const onStorage = (e) => {
-      if (e.key === 'krishora.session' && !e.newValue) {
+      if (e.key === STORAGE_KEY && !e.newValue) {
         authSignOut()
         setSignedOut(true)
         setSession(null)

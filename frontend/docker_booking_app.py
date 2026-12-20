@@ -5,6 +5,7 @@ from typing import Literal
 
 import httpx
 from pydantic import Field, SecretStr
+from sqlalchemy import select
 
 import member3
 from auth import OfficeUser, OwnerUser
@@ -23,6 +24,8 @@ class EnglishTranscript(member3.Input):
 class FieldLocation(member3.Input):
     lat: float = Field(ge=-90, le=90)
     lon: float = Field(ge=-180, le=180)
+    # Sent when staff knowingly correct a saved location.
+    replace: bool = False
 
 
 @app.patch("/api/bookings/{booking_id}/field-location")
@@ -33,11 +36,14 @@ def set_field_location(booking_id: str, location: FieldLocation, db: Db, _: Offi
     field = db.get(FarmField, booking.field_id, with_for_update=True)
     if field is None:
         raise ApiError(404, "FIELD_NOT_FOUND", "This booking has no field to update.")
-    if field.lat is not None and field.lon is not None:
+    if field.lat is not None and field.lon is not None and not location.replace:
         raise ApiError(409, "LOCATION_EXISTS", "This field already has a location. Generate a new proposal.")
     field.lat, field.lon = location.lat, location.lon
+    # Slots approved earlier were planned with travel to the old location.
+    approved = db.scalars(select(Booking.id).where(
+        Booking.field_id == field.id, Booking.status == "SCHEDULED").order_by(Booking.id)).all()
     db.commit()
-    return {"field_id": field.id}
+    return {"field_id": field.id, "approved_bookings": list(approved)}
 
 
 @app.post("/api/ai/translate-transcript", response_model=EnglishTranscript)

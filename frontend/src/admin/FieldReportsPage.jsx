@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { api } from '../services/api.js'
 import { useResource } from '../hooks/useResource.js'
 import RecoveryPanel from './RecoveryPanel.jsx'
+import { formatJobTime } from '../operator/jobs.js'
 import FieldOperations from '../operator/FieldOperations.jsx'
 
 export default function FieldReportsPage() {
@@ -43,7 +44,7 @@ export default function FieldReportsPage() {
         const v = values[report.booking_id] || {}
         return <article className="job-card" key={report.booking_id}>
           <h2>{report.booking_id}</h2><p>{report.outcome} · {job?.status}</p>
-          <p>{report.starts_at} to {report.ends_at} · {report.stuck_minutes} stuck minutes</p>
+          <p>{formatJobTime(report.starts_at)} to {formatJobTime(report.ends_at)} · {report.stuck_minutes} stuck minutes</p>
           <p>{report.notes}</p>{report.photo && <img className="photo-preview" src={report.photo} alt="Field evidence"/>}
           {report.outcome === 'NEEDS_REVIEW' && job?.status === 'IN_PROGRESS' && <form onSubmit={e => { e.preventDefault(); perform(report, 'review') }}>
             <label>Review reason <input required value={v.reason || ''} onChange={e => update(report.booking_id, 'reason', e.target.value)}/></label>

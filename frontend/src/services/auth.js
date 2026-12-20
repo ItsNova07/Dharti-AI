@@ -11,7 +11,7 @@ import { ApiError, setAuthToken, USE_BACKEND_DEMO, USE_MOCKS } from './api.js'
 const env = import.meta.env ?? {}
 const SUPABASE_URL = (env.VITE_SUPABASE_URL || '').replace(/\/$/, '')
 const SUPABASE_KEY = env.VITE_SUPABASE_PUBLISHABLE_KEY || ''
-const STORAGE_KEY = USE_BACKEND_DEMO ? 'krishora.backend-demo.session' : USE_MOCKS ? 'krishora.session' : 'krishora.live.session'
+export const STORAGE_KEY = USE_BACKEND_DEMO ? 'krishora.backend-demo.session' : USE_MOCKS ? 'krishora.session' : 'krishora.live.session'
 
 export const ROLES = {
   staff: { label: 'Office staff', home: '/admin' },
