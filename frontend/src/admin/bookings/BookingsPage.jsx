@@ -110,15 +110,16 @@ export default function BookingsPage() {
 
       {drafts.error ? <ErrorState error={drafts.error} onRetry={drafts.reload} /> : null}
 
+      {callbacks.error && <ErrorState error={callbacks.error} onRetry={callbacks.reload} />}
       {callbacks.data?.length ? (
         <section className="mb-4 rounded-[var(--radius-panel)] bg-surface p-4 ring-1 ring-line">
           <h2 className="mb-2 font-semibold">Missed-call callbacks</h2>
           <ul className="flex flex-col gap-2">
             {callbacks.data.map((callback) => (
               <li key={callback.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-line py-2 last:border-0">
-                <span className="text-[0.875rem]">{callback.phone} · {callback.farmer_ids.length ? `${callback.farmer_ids.length} matching farmer${callback.farmer_ids.length === 1 ? '' : 's'}` : 'No farmer matched'}</span>
+                <span className="text-[0.875rem]">Caller ending {callback.phone.slice(-4)} · {callback.farmer_ids.length ? `${callback.farmer_ids.length} matching farmer${callback.farmer_ids.length === 1 ? '' : 's'}` : 'No farmer matched'}</span>
                 <span className="flex gap-2">
-                  <Button size="sm" variant="outline" onClick={() => startCallback(callback)}>Start booking</Button>
+                  <Button size="sm" variant="outline" disabled={!farmers.data} onClick={() => startCallback(callback)}>Start booking</Button>
                   <Button size="sm" variant="ghost" onClick={() => closeCallback(callback.id)}>Mark handled</Button>
                 </span>
               </li>

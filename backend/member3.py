@@ -256,8 +256,18 @@ def schedule(plan: Plan):
             continue
         # Node zero is the machine's current location. Return travel is excluded.
         arcs = [(0, 0, model.new_bool_var("idle"))]
+        tied_jobs = {}
         for i, job in eligible.items():
             assigned = model.new_bool_var("assigned")
+            # Swapping jobs at the same field with identical windows saves no
+            # travel. Keep the planner's queue order when both use this machine.
+            window = (job.lat, job.lon, job.earliest, job.latest_finish)
+            previous_jobs = tied_jobs.setdefault(window, [])
+            for earlier, selected_earlier in previous_jobs:
+                model.add(starts[earlier] < starts[i]).only_enforce_if(
+                    [selected_earlier, assigned]
+                )
+            previous_jobs.append((i, assigned))
             choices[i].append(assigned)
             rewards.append(assigned * (10 + job.waited_days) * 50000)
             arcs.append((i + 1, i + 1, assigned.Not()))

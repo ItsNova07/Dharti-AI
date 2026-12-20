@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { api, newClientEventId } from '../services/api.js'
 import { useResource } from '../hooks/useResource.js'
 import { useAuth } from '../auth/AuthContext.jsx'
@@ -29,6 +30,7 @@ export default function FarmerSimulator() {
     <h1>Farmer phone simulator</h1><p>Office sign-in is required to connect the simulator to shared records.</p><a href="/login?next=%2Fsimulator">Office sign in</a>
   </main>
   return <main className="operator-shell member4-workspace"><section className="operator-content">
+    <Link to="/admin/bookings">Back to booking requests</Link>
     <h1>Farmer phone simulator</h1><p>Simulated calls and messages using shared records.</p>
     {data.error && <p role="alert">{data.error.message}</p>}
     <label>Farmer <select value={farmerId} onChange={e => { setFarmerId(e.target.value); setJobId(''); setCallId(newClientEventId()) }}>

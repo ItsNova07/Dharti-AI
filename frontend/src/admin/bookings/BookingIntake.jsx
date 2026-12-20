@@ -1,12 +1,10 @@
 import { useState } from 'react'
 import { FileAudio, Upload } from 'lucide-react'
 import Button from '../../components/Button.jsx'
-import { ErrorState, Panel } from '../../components/ui.jsx'
-import { useResource } from '../../hooks/useResource.js'
+import { Panel } from '../../components/ui.jsx'
 import { api } from '../../services/api.js'
 
 export default function BookingIntake({ onDraft }) {
-  const callbacks = useResource((signal) => api.callbacks({ signal }))
   const [text, setText] = useState('')
   const [audio, setAudio] = useState(null)
   const [busy, setBusy] = useState(false)
@@ -25,21 +23,7 @@ export default function BookingIntake({ onDraft }) {
   }
 
   return (
-    <Panel title="Missed calls and AI booking" className="mb-4">
-      {callbacks.error ? <ErrorState error={callbacks.error} onRetry={callbacks.reload} /> : callbacks.loading ? <p>Loading callbacks…</p> :
-        callbacks.data?.length ? <ul className="mb-4">{callbacks.data.map((call) => (
-          <li key={call.id} className="flex flex-wrap items-center gap-2">
-            <span>Caller ending {call.phone.slice(-4)}</span>
-            <Button size="sm" variant="outline" disabled={busy} onClick={() => onDraft({
-              source: 'MISSED_CALL', caller_phone_last4: call.phone.slice(-4),
-              farmer_id: call.farmer_ids.length === 1 ? call.farmer_ids[0] : null,
-            })}>Open draft</Button>
-            <Button size="sm" variant="ghost" disabled={busy} onClick={() => run(async () => {
-              await api.finishCallback(call.id)
-              await callbacks.reload()
-            })}>Mark callback done</Button>
-          </li>
-        ))}</ul> : <p className="mb-3 text-ink-soft">No open callbacks.</p>}
+    <Panel title="AI booking" className="mb-4">
       <div className="flex flex-col gap-2">
         <label className="text-sm">Farmer message
           <textarea className="block w-full rounded-xl border border-line p-2" value={text} maxLength={4000} onChange={(e) => setText(e.target.value)} />

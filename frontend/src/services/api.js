@@ -272,7 +272,6 @@ async function realDashboard(period, opts) {
 
 export const api = {
   createAccount: (body) => request('POST', '/accounts', { body }),
-  callbacks: (opts) => request('GET', '/callbacks', opts),
   translateTranscript: (text) => request('POST', '/ai/translate-transcript', { body: { text } }),
   extractBooking: (text, audio) => {
     if (!audio) return request('POST', '/ai/text-booking', { body: { text } })
