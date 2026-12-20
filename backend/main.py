@@ -15,7 +15,7 @@ from routers import field_jobs, field_reports, field_operations
 app = FastAPI(title="Krishora AI")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[get_settings().frontend_origin],
+    allow_origins=[origin.strip() for origin in get_settings().frontend_origin.split(',') if origin.strip()],
     allow_methods=["*"],
     allow_headers=["*"],
 )

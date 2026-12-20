@@ -73,7 +73,8 @@ export default function OperatorPage() {
         setRecords(previous => previous.map(item => item.id === event.job_id
           ? { ...item, inspection: event.finding, inspection_status: 'SUBMITTED' } : item));
       }, event => event.owner_email === user.email || (!event.owner_email && ids.has(event.job_id + ':' + event.operator_id)));
-      if (result.sent) setNotice('Findings sent to the office.');
+      if (result.failed?.length) setNotice(`${result.sent} sent; ${result.failed.length} rejected and retained on this device. Contact the office to correct them.`);
+       else if (result.sent) setNotice('Findings sent to the office.');
     } catch {
       setNotice('Submission is waiting on this device. Retry when connected.');
     }

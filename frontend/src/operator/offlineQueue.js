@@ -10,16 +10,23 @@ export function createQueue(storage) {
       if (flushing) return { sent: 0, busy: true };
       flushing = true;
       let sent = 0;
+      const failed = [];
       try {
         const events = await storage.list();
         for (const event of events) {
           if (!eligible(event)) continue;
           // Keep the original event ID on retry. The API must deduplicate it.
-          await send(event);
+          try {
+            await send(event);
+          } catch (error) {
+            if (![400, 404, 409, 422].includes(error?.status)) throw error;
+            failed.push({ id: event.client_event_id, message: error.message });
+            continue;
+          }
           await storage.remove(event.client_event_id);
           sent += 1;
         }
-        return { sent, busy: false };
+        return { sent, busy: false, failed };
       } finally {
         flushing = false;
       }
