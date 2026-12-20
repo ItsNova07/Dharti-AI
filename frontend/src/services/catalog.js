@@ -2,6 +2,7 @@
 // (docs/api-contract.md); only the human-readable text lives here.
 
 export const SERVICES = {
+  TRACTOR_ONLY: { label: 'Tractor only', rate_paise: 80000, unit: 'hour' },
   TRACTOR_ROTAVATOR: { label: 'Tractor + rotavator', rate_paise: 100000, unit: 'hour' },
   SEED_DRILL: { label: 'Seed drill', rate_paise: 90000, unit: 'acre' },
   HARVESTER: { label: 'Harvester', rate_paise: 200000, unit: 'acre' },

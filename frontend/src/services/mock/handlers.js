@@ -73,7 +73,7 @@ const pick = (obj) => Object.fromEntries(BOOKING_FIELDS.filter((k) => k in obj).
 // ---------------------------------------------------------------------------
 // Scheduling — a small greedy stand-in for Member 3's CP-SAT model.
 // ---------------------------------------------------------------------------
-const ACRES_PER_HOUR = { TRACTOR_ROTAVATOR: 1.25, SEED_DRILL: 1.5, HARVESTER: 1 }
+const ACRES_PER_HOUR = { TRACTOR_ONLY: 4 / 3, TRACTOR_ROTAVATOR: 1.25, SEED_DRILL: 1.5, HARVESTER: 1 }
 const ATTACHMENT_FOR = { TRACTOR_ROTAVATOR: 'RV-01', SEED_DRILL: 'SD-01' }
 const MIN = 60000
 
@@ -245,6 +245,15 @@ const routes = [
     Object.assign(booking, pick(body))
     const draft = store.drafts.find((d) => d.id === id)
     if (draft) Object.assign(draft, pick(body))
+    return ok(clone(withFarmer(booking)))
+  }],
+
+  ['POST', /^\/bookings\/([\w-]+)\/cancel$/, ([id]) => {
+    const booking = store.bookings.find((item) => item.id === id)
+    if (!booking) return fail(404, `Booking ${id} not found.`)
+    if (booking.status !== 'PENDING_VERIFICATION') return fail(409, 'Only bookings awaiting verification can be deleted here.')
+    booking.status = 'CANCELLED'
+    store.drafts = store.drafts.filter((draft) => draft.id !== id)
     return ok(clone(withFarmer(booking)))
   }],
 

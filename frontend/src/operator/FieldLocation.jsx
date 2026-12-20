@@ -22,7 +22,7 @@ export default function FieldLocation({ record, value, onChange }) {
         target="_blank" rel="noreferrer">Navigate to registered field</a>
     </p>}
     <button type="button" onClick={capture}>Capture GPS</button>
-    {['lat','lon'].map(key => <label key={key}>{key === 'lat' ? 'Latitude' : 'Longitude'}
+    {['lat','lon'].map(key => <label key={key} className="coordinate">{key === 'lat' ? 'Latitude' : 'Longitude'}
       <input type="number" step="any" value={key === 'lat' ? lat : lon}
         onChange={e => onChange({ lat, lon, points, [key]: e.target.value })}/></label>)}
     {message && <p role="status">{message}</p>}

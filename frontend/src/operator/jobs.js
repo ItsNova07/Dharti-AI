@@ -17,11 +17,18 @@ export function formatJobTime(value) {
   }).format(date);
 }
 
+/** The calendar day in India, as YYYY-MM-DD, so days compare as text. */
+export function indiaDay(value = Date.now()) {
+  return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Kolkata' }).format(new Date(value));
+}
+
 export function serviceLabel(service) {
   return ({
+    TRACTOR_ONLY: 'Tractor only',
     TRACTOR_ROTAVATOR: 'Tractor + Rotavator',
     SEED_DRILL: 'Seed Drill',
     COMBINE_HARVESTER: 'Combine Harvester',
+    HARVESTER: 'Harvester',
     SMALL_TOOLS: 'Small Tools'
   })[service] ?? service;
 }

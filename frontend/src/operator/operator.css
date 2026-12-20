@@ -6,6 +6,9 @@ button { font: inherit; cursor: pointer; }
 button:not([class]) { border: 1px solid #aab9ac; border-radius: 10px; background: white; color: #24563b; padding: 8px 14px; margin: 6px 8px 6px 0; }
 button:disabled { opacity: .65; cursor: default; }
 label > input:not([type="checkbox"], [type="file"]), label > select, section > select { font: inherit; max-width: 100%; border: 1px solid #aab9ac; border-radius: 8px; background: white; padding: 8px 10px; margin: 4px 8px 4px 0; }
+/* Keep each coordinate's name on the same line as its value. */
+.coordinate { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; margin-right: 8px; }
+.coordinate input { min-width: 0; }
 .operator-shell { min-height: 100vh; }
 .operator-header { background: #193f30; color: white; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px max(20px, calc((100vw - 960px)/2)); }
 .operator-brand { font-size: 20px; font-weight: 750; display: flex; align-items: center; gap: 10px; }

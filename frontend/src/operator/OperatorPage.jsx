@@ -4,7 +4,8 @@ import { saveAssignments, readAssignments, clearAssignments } from './assignment
 import FieldOperations from './FieldOperations.jsx';
 import InspectionForm from './InspectionForm.jsx';
 import { readFindings, saveFinding } from './inspectionStore.js';
-import { formatJobTime, serviceLabel } from './jobs.js';
+import { formatJobTime, indiaDay, serviceLabel } from './jobs.js';
+import WaitingJobs from './WaitingJobs.jsx';
 import { api } from '../services/api.js';
 import { useResource } from '../hooks/useResource.js';
 import { toOperatorCard } from './jobAdapter.js';
@@ -32,6 +33,7 @@ export default function OperatorPage() {
       throw error;
     }
   }, [cacheKey]);
+  const waiting = useResource(signal => user.role === 'operator' ? api.waitingJobs({ signal }) : Promise.resolve([]), [cacheKey]);
   const [records, setRecords] = useState([]);
   const [selected, setSelected] = useState(null);
   const [operations, setOperations] = useState(false);
@@ -56,12 +58,21 @@ export default function OperatorPage() {
     });
     return () => { active = false; };
   }, [jobs.data]);
+  // The office may assign work while this page is open in the background.
+  const { reload: reloadJobs } = jobs;
+  const { reload: reloadWaiting } = waiting;
+  useEffect(() => {
+    const refresh = () => { reloadJobs({ quiet: true }); reloadWaiting({ quiet: true }); };
+    window.addEventListener('focus', refresh);
+    return () => window.removeEventListener('focus', refresh);
+  }, [reloadJobs, reloadWaiting]);
+  const today = indiaDay();
   const assigned = records;
   const visible = assigned.filter(record => {
     if (filter === 'ACTIVE') return ['PENDING', 'DRAFT', 'QUEUED'].includes(record.inspection_status);
     if (filter === 'HISTORY') return ['VERIFIED', 'NEEDS_REVIEW', 'SUBMITTED'].includes(record.inspection_status);
     return true;
-  }).sort((a, b) => Date.parse(a.scheduled_start) - Date.parse(b.scheduled_start));
+  }).sort((a, b) => (filter === 'ACTIVE' ? 1 : -1) * (Date.parse(a.scheduled_start) - Date.parse(b.scheduled_start)));
 
   async function sync() {
     const ids = new Set(records.map(item => item.id + ':' + item.operator_id));
@@ -125,8 +136,8 @@ export default function OperatorPage() {
         <button className="back-button" onClick={() => setOperations(true)}>Field operations</button>
         <p className="operator-eyebrow">OPERATOR WORKSPACE</p>
         <h1>Operator dashboard</h1>
-        <p className="operator-intro">Review your assigned work and update inspection findings.</p>
-        <div className="demo-profile"><strong>My assigned work</strong><span>Today's schedule</span></div>
+        <p className="operator-intro">See all your past and upcoming work, schedule waiting bookings and record findings.</p>
+        <div className="demo-profile"><strong>My assigned work</strong><span>All past and upcoming jobs</span></div>
         {jobs.loading && <p role="status">Loading assignments…</p>}
         {jobs.error && <p role="alert">Could not load assignments. <button onClick={() => jobs.reload()}>Retry</button></p>}
         <div className="inspection-stats">
@@ -140,7 +151,7 @@ export default function OperatorPage() {
         </div>
         <div className="inspection-heading"><h2>My work</h2></div>
         <nav className="work-tabs" aria-label="Work views">
-          {[['ACTIVE', 'To do'], ['HISTORY', 'Submitted history'], ['ALL', 'All assignments']].map(([value, label]) =>
+          {[['ACTIVE', 'To do'], ['WAITING', `To schedule (${waiting.data?.length ?? 0})`], ['HISTORY', 'Past work'], ['ALL', 'All assignments']].map(([value, label]) =>
             <button key={value} aria-current={filter === value ? 'page' : undefined}
               onClick={() => setFilter(value)}>{label}</button>)}
         </nav>
@@ -148,9 +159,11 @@ export default function OperatorPage() {
         {notice && <p role="status">{notice}</p>}
         <div className="form-actions">
           <button className="back-button" onClick={sync}>Retry queued submissions</button>
-          <button className="back-button" onClick={() => jobs.reload()}>Refresh assignments</button>
+          <button className="back-button" onClick={() => { jobs.reload(); waiting.reload(); }}>Refresh assignments</button>
         </div>
-        <div className="inspection-list">
+        {filter === 'WAITING' ? <WaitingJobs waiting={waiting} online={online} onScheduled={message => {
+          setNotice(message); waiting.reload({ quiet: true }); jobs.reload({ quiet: true });
+        }}/> : <><div className="inspection-list">
           {visible.map(record => <article className="job-card" key={record.id}>
             <div className="job-card-top"><span className="job-status">{record.inspection_status.replaceAll('_', ' ')}</span><span>{record.id}</span></div>
             <h2>{serviceLabel(record.service)}</h2>
@@ -161,7 +174,7 @@ export default function OperatorPage() {
               <div><dt>Scheduled</dt><dd>{formatJobTime(record.scheduled_start)}</dd></div>
               <div><dt>Reported area</dt><dd>{record.reported_area} acres</dd></div>
             </dl>
-            {record.booking_status === 'SCHEDULED' && record.inspection_status === 'PENDING' &&
+            {record.booking_status === 'SCHEDULED' && record.inspection_status === 'PENDING' && indiaDay(record.scheduled_start) <= today &&
               <button className="back-button" disabled={!online} onClick={async () => {
                 try {
                   await api.startJob(record.id);
@@ -169,12 +182,12 @@ export default function OperatorPage() {
                   setNotice('Job started.')
                 } catch (error) { setNotice(error.message) }
               }}>Start job</button>}
-            <button className="open-job" disabled={!ready || ['SUBMITTED', 'QUEUED', 'VERIFIED'].includes(record.inspection_status)} onClick={() => setSelected(record)}>
-              {['DRAFT', 'SAVED_LOCAL'].includes(record.inspection_status) ? 'Edit local findings' : record.inspection ? 'View findings' : ['SUBMITTED', 'QUEUED'].includes(record.inspection_status) ? 'Awaiting confirmation' : 'Inspect work'}
+            <button className="open-job" disabled={!ready || indiaDay(record.scheduled_start) > today || ['SUBMITTED', 'QUEUED', 'VERIFIED'].includes(record.inspection_status)} onClick={() => setSelected(record)}>
+              {record.inspection_status === 'VERIFIED' ? 'Completed' : indiaDay(record.scheduled_start) > today ? 'Opens on the day of the job' : ['DRAFT', 'SAVED_LOCAL'].includes(record.inspection_status) ? 'Edit local findings' : record.inspection ? 'View findings' : ['SUBMITTED', 'QUEUED'].includes(record.inspection_status) ? 'Awaiting confirmation' : 'Inspect work'}
             </button>
           </article>)}
         </div>
-        {!jobs.loading && !jobs.error && !visible.length && <p>No assignments in this view.</p>}
+        {!jobs.loading && !jobs.error && !visible.length && <p>No assignments in this view.</p>}</>}
       </section>}
   </main>;
 }

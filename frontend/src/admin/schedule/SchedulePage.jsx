@@ -84,7 +84,7 @@ function FieldLocationForm({ booking, onSaved }) {
   }
   return (
     <form onSubmit={save} className="mt-3 flex flex-col gap-2 rounded-2xl bg-inset p-3 text-sm">
-      {hasSavedLocation && <p className="font-semibold">{own.name} is saved at {own.lat}, {own.lon}. Saving replaces it.</p>}
+      {hasSavedLocation && <p className="font-semibold">{own.name} is saved at Latitude {own.lat}, Longitude {own.lon}. Saving replaces it.</p>}
       <p>Choose a saved map pin only if it matches this field, or enter the field’s coordinates.</p>
       {farmers.loading ? <p className="text-ink-soft">Loading saved field locations…</p> : farmers.error ? (
         <ErrorState error={farmers.error} onRetry={farmers.reload} />
@@ -100,9 +100,9 @@ function FieldLocationForm({ booking, onSaved }) {
           </select>
         </label>
       ) : <p className="text-ink-soft">No saved field locations are available.</p>}
-      <div className="flex flex-wrap items-end gap-2">
-        <label>Latitude <input className="block rounded-lg border border-line p-2" name="latitude" type="number" step="any" min="-90" max="90" required value={coordinates.latitude} onChange={editCoordinate} disabled={busy} /></label>
-        <label>Longitude <input className="block rounded-lg border border-line p-2" name="longitude" type="number" step="any" min="-180" max="180" required value={coordinates.longitude} onChange={editCoordinate} disabled={busy} /></label>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <label className="flex items-center gap-2">Latitude <input className="min-w-0 rounded-lg border border-line p-2" name="latitude" type="number" step="any" min="-90" max="90" required value={coordinates.latitude} onChange={editCoordinate} disabled={busy} /></label>
+        <label className="flex items-center gap-2">Longitude <input className="min-w-0 rounded-lg border border-line p-2" name="longitude" type="number" step="any" min="-180" max="180" required value={coordinates.longitude} onChange={editCoordinate} disabled={busy} /></label>
         <Button type="submit" size="sm" loading={busy} disabled={!farmers.data}>Save location and retry</Button>
       </div>
       {error && <p role="alert" className="text-clay">{error}</p>}
