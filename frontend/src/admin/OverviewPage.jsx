@@ -1,7 +1,7 @@
 import clsx from 'clsx'
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowUpRight } from 'lucide-react'
+import { ArrowUpRight, ChevronDown, MapPin, Tractor, Wheat, Settings2 } from 'lucide-react'
 import FieldMap from '../components/FieldMap.jsx'
 import StatusBadge from '../components/StatusBadge.jsx'
 import { ErrorState, Panel, SegmentedControl, Skeleton } from '../components/ui.jsx'
@@ -91,7 +91,7 @@ export default function OverviewPage() {
 
       {report.error ? <ErrorState error={report.error} onRetry={report.reload} /> : null}
 
-      <div className="overview-panels grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className="grid min-w-0 gap-4">
         <Panel
           title="Money in"
           description={{ day: 'Last seven days', week: 'Last four weeks', season: `This ${seasonOf(historyBuckets('day').at(-1).from).name} season so far` }[period]}
@@ -112,48 +112,108 @@ export default function OverviewPage() {
           )}
         </Panel>
 
-        <div className="flex flex-col gap-4">
-          <Panel title="Dues by village" actions={<Link to="/admin/billing" className="text-[0.8125rem] font-semibold text-field-600 underline-offset-2 hover:underline">Open billing</Link>}>
-            {!data ? (
-              <Skeleton className="h-32" />
-            ) : data.village_dues.length ? (
-              <ul className="flex flex-col">
-                {data.village_dues.map((v) => (
-                  <li key={v.village} className="border-b border-line py-3 first:pt-0 last:border-b-0 last:pb-0">
-                    <div className="flex items-baseline justify-between gap-3">
-                      <span className="font-semibold">{v.village}</span>
-                      <span className="tabular font-semibold">{formatRupees(v.outstanding_paise)}</span>
-                    </div>
-                    <p className="mt-0.5 truncate text-[0.8125rem] text-ink-soft">
-                      {v.farmers?.map((f) => `${f.name} ${formatRupees(f.outstanding_paise)}`).join(', ')}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-[0.875rem] text-ink-soft">No money due in any village.</p>
-            )}
-          </Panel>
-
-          <Panel title="Machines">
-            {!data ? (
-              <Skeleton className="h-40" />
-            ) : (
-              <ul className="flex flex-col">
-                {data.machines.map((m) => (
-                  <li key={m.machine_id} className="flex items-center justify-between gap-3 border-b border-line py-2.5 first:pt-0 last:border-b-0 last:pb-0">
-                    <span className="min-w-0">
-                      <span className="block truncate text-[0.875rem] font-semibold">{m.name}</span>
-                      <span className="block truncate text-[0.75rem] text-ink-soft">{m.note}</span>
-                    </span>
-                    <StatusBadge kind="machine" status={m.status} />
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Panel>
+        <div className="grid items-start gap-4 lg:grid-cols-2">
+          <VillageDues villages={data?.village_dues} />
+          <Fleet machines={data?.machines} />
         </div>
       </div>
     </div>
+  )
+}
+
+function VillageDues({ villages }) {
+  const [expanded, setExpanded] = useState(false)
+  const ranked = [...(villages ?? [])].sort((a, b) => b.outstanding_paise - a.outstanding_paise)
+  const highest = ranked[0]?.outstanding_paise || 1
+  const visible = expanded ? ranked : ranked.slice(0, 5)
+  return (
+    <Panel
+      title="Dues by village"
+      className="min-w-0"
+      description={ranked.length ? `Outstanding across ${ranked.length} ${ranked.length === 1 ? 'village' : 'villages'}` : null}
+      actions={<Link to="/admin/billing" className="flex items-center gap-1 text-sm font-semibold text-field-600 hover:underline">Open billing <ArrowUpRight size={15} /></Link>}
+    >
+      {!villages ? <Skeleton className="h-48" /> : !ranked.length ? (
+        <p className="text-sm text-ink-soft">No money due in any village.</p>
+      ) : (
+        <div className="divide-y divide-line">
+          {visible.map((v) => (
+            <details key={v.village} className="group">
+              <summary className="cursor-pointer list-none py-3 [&::-webkit-details-marker]:hidden">
+                <div className="flex items-center gap-2 text-sm">
+                  <span className="min-w-0 truncate font-semibold">{v.village}</span>
+                  <span className="tabular ml-auto font-semibold">{formatRupees(v.outstanding_paise)}</span>
+                  <ChevronDown size={16} className="shrink-0 text-ink-soft transition-transform group-open:rotate-180" />
+                </div>
+                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-amber-soft" aria-hidden="true">
+                  <div className="h-full rounded-full bg-[#c48036]" style={{ width: `${100 * v.outstanding_paise / highest}%` }} />
+                </div>
+              </summary>
+              <ul className="mb-3 max-h-48 overflow-auto rounded-xl bg-[#faf6ee] px-3 py-2 text-[0.8125rem]">
+                {v.farmers.map((farmer, index) => (
+                  <li key={farmer.farmer_id ?? index} className="flex justify-between gap-3 py-1">
+                    <span>{farmer.name}</span>
+                    <span className="tabular">{formatRupees(farmer.outstanding_paise)}</span>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          ))}
+        </div>
+      )}
+      {ranked.length > 5 && (
+        <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}
+          className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-field-100 py-2 text-sm font-semibold text-field-900 hover:bg-field-300/50">
+          {expanded ? 'Show top 5' : `View all ${ranked.length} villages`}
+          <ChevronDown size={15} className={expanded ? 'rotate-180' : ''} />
+        </button>
+      )}
+    </Panel>
+  )
+}
+
+function Fleet({ machines }) {
+  const [expanded, setExpanded] = useState(false)
+  const available = machines?.filter((m) => m.status === 'AVAILABLE').length
+  const priority = { BREAKDOWN: 0, MAINTENANCE: 1, IN_USE: 2, AVAILABLE: 3 }
+  const fleet = [...(machines ?? [])].sort((a, b) => priority[a.status] - priority[b.status])
+  return (
+    <Panel title="Machines" className="min-w-0"
+      description={fleet.length ? `${available} of ${fleet.length} available` : null}
+      actions={<Link to="/admin/schedule" className="flex items-center gap-1 text-sm font-semibold text-field-600 hover:underline">Schedule <ArrowUpRight size={15} /></Link>}
+    >
+      {!machines ? <Skeleton className="h-48" /> : !fleet.length ? (
+        <p className="text-sm text-ink-soft">No machines registered.</p>
+      ) : (
+        <ul className="divide-y divide-line">
+          {(expanded ? fleet : fleet.slice(0, 5)).map((machine) => {
+            const type = (machine.type ?? machine.kind ?? '').toLowerCase()
+            const Icon = type === 'harvester' ? Wheat : type === 'attachment' ? Settings2 : Tractor
+            return (
+              <li key={machine.machine_id} className="flex items-center gap-3 py-2.5">
+                <span className={clsx('grid size-10 shrink-0 place-items-center rounded-xl', type === 'harvester' ? 'bg-amber-soft text-amber' : 'bg-field-100 text-field-800')}>
+                  <Icon size={22} strokeWidth={1.7} aria-hidden />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold" title={machine.name}>{machine.name}</p>
+                  <p className="flex items-center gap-1 text-xs text-ink-soft">
+                    <MapPin size={12} className="shrink-0" aria-hidden />
+                    <span className="truncate" title={machine.note}>{machine.note || machine.machine_id}</span>
+                  </p>
+                </div>
+                <StatusBadge kind="machine" status={machine.status} />
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      {fleet.length > 5 && (
+        <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}
+          className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl bg-field-100 py-2 text-sm font-semibold text-field-900 hover:bg-field-300/50">
+          {expanded ? 'Show fewer machines' : `View all ${fleet.length} machines`}
+          <ChevronDown size={15} className={expanded ? 'rotate-180' : ''} />
+        </button>
+      )}
+    </Panel>
   )
 }

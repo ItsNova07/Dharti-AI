@@ -265,7 +265,7 @@ async function realDashboard(period, opts) {
     // Show the real aggregate as one period rather than fabricating daily values.
     series: [{ label: `${report.first_day} – ${report.last_day}`, billed_paise: report.billed_paise, collected_paise: report.collected_paise }],
     village_dues: [...villageMap.values()].sort((a, b) => b.outstanding_paise - a.outstanding_paise),
-    machines: machines.map((m) => ({ machine_id: m.id, name: m.name, status: m.status, note: m.home_village })),
+    machines: machines.map((m) => ({ machine_id: m.id, name: m.name, type: m.type, status: m.status, note: m.home_village })),
     counts: dashboardCounts(report),
   }
 }
