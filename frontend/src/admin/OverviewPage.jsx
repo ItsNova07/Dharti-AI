@@ -6,14 +6,14 @@ import FieldMap from '../components/FieldMap.jsx'
 import StatusBadge from '../components/StatusBadge.jsx'
 import { ErrorState, Panel, SegmentedControl, Skeleton } from '../components/ui.jsx'
 import { useResource } from '../hooks/useResource.js'
-import { api } from '../services/api.js'
+import { api, USE_MOCKS } from '../services/api.js'
 import { formatRupees, greetingFor } from '../services/format.js'
 import { useAdmin } from './AdminContext.jsx'
 import MoneyChart from './MoneyChart.jsx'
 
 const PERIODS = [
-  { value: 'day', label: 'Days' },
-  { value: 'week', label: 'Weeks' },
+  { value: 'day', label: USE_MOCKS ? 'Days' : 'Today' },
+  { value: 'week', label: USE_MOCKS ? 'Weeks' : 'Week' },
   { value: 'season', label: 'Season' },
 ]
 
@@ -37,7 +37,7 @@ function Hero({ counts, staff }) {
           <p className="mt-3 max-w-[36ch] text-[1rem] leading-relaxed text-white/80">
             {counts == null
               ? 'Checking the yard…'
-              : `${counts.in_field} ${counts.in_field === 1 ? 'machine is' : 'machines are'} working a field right now, and ${counts.scheduled_today} more ${counts.scheduled_today === 1 ? 'job starts' : 'jobs start'} later today.`}
+              : `${counts.in_field} ${counts.in_field === 1 ? 'machine is' : 'machines are'} working a field right now, and ${counts.scheduled_today} more ${counts.scheduled_today === 1 ? 'job starts' : 'jobs start'} today.`}
           </p>
         </div>
 
@@ -93,7 +93,7 @@ export default function OverviewPage() {
       <div className="overview-panels grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <Panel
           title="Money in"
-          description={{ day: 'Last seven days', week: 'Last four weeks', season: 'This rabi season' }[period]}
+          description={(USE_MOCKS ? { day: 'Last seven days', week: 'Last four weeks', season: 'This rabi season' } : { day: 'Today', week: 'This week', season: 'This season' })[period]}
           actions={<SegmentedControl label="Period" size="sm" options={PERIODS} value={period} onChange={setPeriod} />}
         >
           {!data ? (

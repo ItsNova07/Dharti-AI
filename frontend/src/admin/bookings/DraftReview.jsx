@@ -6,7 +6,7 @@ import Button from '../../components/Button.jsx'
 import { FormField, Select, TextArea, TextInput, UnitInput } from '../../components/Form.jsx'
 import { Panel } from '../../components/ui.jsx'
 import { useToast } from '../../components/Toast.jsx'
-import { api } from '../../services/api.js'
+import { api, USE_MOCKS } from '../../services/api.js'
 import { SERVICES } from '../../services/catalog.js'
 import { formatRupees } from '../../services/format.js'
 import { useAdmin } from '../AdminContext.jsx'
@@ -20,7 +20,7 @@ import { estimateCharge, findMissing, REQUIRED, toFormValues, toPayload } from '
 export default function DraftReview({ draft, farmers, onSaved, verifiedId, onVerified, onNext, onBack }) {
   const navigate = useNavigate()
   const toast = useToast()
-  const { refreshCounts, staff } = useAdmin()
+  const { refreshCounts } = useAdmin()
 
   const [values, setValues] = useState(() => toFormValues(draft))
   const [savedValues, setSavedValues] = useState(() => (draft.id ? toFormValues(draft) : null))
@@ -55,7 +55,7 @@ export default function DraftReview({ draft, farmers, onSaved, verifiedId, onVer
   }
 
   const focusFirstError = (errs) => {
-    const first = REQUIRED.concat(['village']).find((k) => errs[k])
+    const first = REQUIRED.find((k) => errs[k])
     if (first) formRef.current?.querySelector(`[name="${first}"]`)?.focus()
   }
 
@@ -74,7 +74,7 @@ export default function DraftReview({ draft, farmers, onSaved, verifiedId, onVer
     setBusy('save')
     try {
       const payload = toPayload(values, draft.draft_ref)
-      const booking = bookingId ? await api.updateBooking(bookingId, payload) : await api.createBooking(payload)
+      const booking = bookingId ? await api.updateBooking(bookingId, payload) : await api.createBooking({ ...payload, source: draft.source })
       setBookingId(booking.id)
       onSaved(draft.draft_ref, { ...payload, ...booking })
       setSavedValues(values)
@@ -102,19 +102,19 @@ export default function DraftReview({ draft, farmers, onSaved, verifiedId, onVer
       const payload = toPayload(values, draft.draft_ref)
       let id = bookingId
       if (!id) {
-        const created = await api.createBooking(payload)
+        const created = await api.createBooking({ ...payload, source: draft.source })
         id = created.id
         setBookingId(id)
         onSaved(draft.draft_ref, { ...payload, ...created })
       }
-      const booking = await api.verifyBooking(id, { ...payload, verified_by: staff?.name })
+      const booking = await api.verifyBooking(id, payload)
       setVerified(booking)
       onSaved(draft.draft_ref, { ...payload, ...booking })
       setSavedValues(values)
       setErrors({})
       onVerified?.(draft.draft_ref, booking)
       refreshCounts()
-      toast.show({ tone: 'success', title: 'Booking verified', body: `${booking.id} is number ${booking.queue_position} in the queue.` })
+      toast.show({ tone: 'success', title: 'Booking verified', body: `${booking.id} is verified and ready for scheduling.` })
     } catch (err) {
       handleApiError(err, 'verify')
     } finally {
@@ -216,13 +216,15 @@ export default function DraftReview({ draft, farmers, onSaved, verifiedId, onVer
               {(p) => <TextInput {...p} type="datetime-local" name="requested_start" value={values.requested_start} onChange={set('requested_start')} />}
             </FormField>
 
-            <FormField label="Village" error={errors.village}>
+            <FormField label="Village *" error={errors.village}>
               {(p) => <TextInput {...p} name="village" value={values.village} onChange={set('village')} autoComplete="off" />}
             </FormField>
 
-            <FormField label="Notes for the operator" className="sm:col-span-2" hint="Optional. Shown on the operator's job card.">
-              {(p) => <TextArea {...p} name="notes" rows={2} value={values.notes} onChange={set('notes')} placeholder="Gate is on the canal side" />}
-            </FormField>
+            {USE_MOCKS && (
+              <FormField label="Operator notes" className="sm:col-span-2" hint="Demo only">
+                {(p) => <TextArea {...p} name="notes" rows={2} value={values.notes} onChange={set('notes')} />}
+              </FormField>
+            )}
           </fieldset>
 
           {verified ? (
@@ -272,7 +274,7 @@ function VerifiedBar({ booking, onQueue, onNext }) {
         <div>
           <p className="text-[0.8125rem] text-field-800">Verified and queued</p>
           <p className="tabular text-[1.75rem] leading-none font-light tracking-[-0.03em] text-ink">{booking.id}</p>
-          <p className="mt-1 text-[0.8125rem] text-ink-soft">Number {booking.queue_position} in the queue. The admin approves its slot next.</p>
+          <p className="mt-1 text-[0.8125rem] text-ink-soft">{booking.queue_position ? `Number ${booking.queue_position} in the queue. ` : ''}The admin approves its slot next.</p>
         </div>
       </div>
       <div className="flex gap-2 max-sm:[&>*]:flex-1">

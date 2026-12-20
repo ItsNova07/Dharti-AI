@@ -10,7 +10,7 @@ from models import Booking, BookingEvent, Reservation
 from models.enums import BookingStatus, ReservationStatus
 from schemas.bookings import (
     DETAIL_FIELDS,
-    BookingDraft,
+    CreateBooking,
     BookingEventOut,
     BookingOut,
     CancelBooking,
@@ -43,8 +43,15 @@ def text_booking(body: TextBooking, db: Db, _: OfficeUser) -> VoiceDraftOut:
     return to_booking_draft(db, member3.draft(member3.Message(text=body.text)))
 
 
+def booking_out(db: Db, booking: Booking) -> BookingOut:
+    source = db.scalar(select(BookingEvent.details["source"].astext).where(
+        BookingEvent.booking_id == booking.id, BookingEvent.action == "DRAFTED"
+    ))
+    return BookingOut.model_validate(booking).model_copy(update={"source": source or "WALK_IN"})
+
+
 @router.post("/bookings", status_code=201)
-def create_booking(body: BookingDraft, db: Db, user: OfficeUser) -> BookingOut:
+def create_booking(body: CreateBooking, db: Db, user: OfficeUser) -> BookingOut:
     check_references(db, body.farmer_id, body.field_id)
     details = body.model_dump(include=set(DETAIL_FIELDS))
     missing = [
@@ -55,9 +62,9 @@ def create_booking(body: BookingDraft, db: Db, user: OfficeUser) -> BookingOut:
     booking = Booking(**details, missing_fields=missing, created_by=user.id)
     db.add(booking)
     db.flush()
-    log_event(db, booking, "DRAFTED", user)
+    log_event(db, booking, "DRAFTED", user, details={"source": body.source})
     db.commit()
-    return BookingOut.model_validate(booking)
+    return BookingOut.model_validate(booking).model_copy(update={"source": body.source})
 
 
 @router.get("/bookings")
@@ -68,7 +75,14 @@ def list_bookings(
     query = select(Booking).order_by(Booking.created_at, Booking.id)
     if status:
         query = query.where(Booking.status == status)
-    return [BookingOut.model_validate(b) for b in db.scalars(query)]
+    query = query.add_columns(BookingEvent.details["source"].astext).outerjoin(
+        BookingEvent,
+        (BookingEvent.booking_id == Booking.id) & (BookingEvent.action == "DRAFTED"),
+    )
+    return [
+        BookingOut.model_validate(booking).model_copy(update={"source": source or "WALK_IN"})
+        for booking, source in db.execute(query)
+    ]
 
 
 @router.get("/bookings/{booking_id}")
@@ -76,7 +90,7 @@ def get_booking(booking_id: str, db: Db, _: OfficeUser) -> BookingOut:
     booking = db.get(Booking, booking_id)
     if booking is None:
         raise ApiError(404, "BOOKING_NOT_FOUND", f"No booking {booking_id}")
-    return BookingOut.model_validate(booking)
+    return booking_out(db, booking)
 
 
 @router.get("/bookings/{booking_id}/events")
@@ -118,7 +132,7 @@ def edit_booking(
         details={"changes": body.model_dump(mode="json", exclude_unset=True)},
     )
     db.commit()
-    return BookingOut.model_validate(booking)
+    return booking_out(db, booking)
 
 
 @router.post("/bookings/{booking_id}/verify")
@@ -168,7 +182,7 @@ def verify_booking(
         f"अनुमानित कीमत: {rupees(estimate_paise(booking.service, booking.area_acres))}।",
     )
     db.commit()
-    return BookingOut.model_validate(booking)
+    return booking_out(db, booking)
 
 
 @router.post("/bookings/{booking_id}/cancel")
@@ -192,4 +206,4 @@ def cancel_booking(
     booking.status = BookingStatus.CANCELLED
     log_event(db, booking, "CANCELLED", user, body.reason)
     db.commit()
-    return BookingOut.model_validate(booking)
+    return booking_out(db, booking)

@@ -14,6 +14,7 @@ import { useAuth } from './AuthContext.jsx'
 function destinationFor(user, next) {
   const home = ROLES[user.role].home
   if (!next || !next.startsWith('/') || next.startsWith('//')) return home
+  if (next === '/simulator' && home === '/admin') return next
   return next.startsWith(home) ? next : home
 }
 

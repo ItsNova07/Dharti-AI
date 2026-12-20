@@ -43,6 +43,21 @@ describe('toApiError', () => {
     expect(err.message).toBe('Slot taken')
     expect(err.detail.conflict.resource_id).toBe('T-01')
   })
+
+  it('reads the backend application error envelope', () => {
+    const err = toApiError(422, {
+      error: {
+        code: 'INVALID_REQUEST',
+        message: 'area_acres: Input should be greater than 0',
+        fields: ['area_acres'],
+      },
+    })
+    expect(err.code).toBe('INVALID_REQUEST')
+    expect(err.message).toBe('area_acres: Input should be greater than 0')
+    expect(err.fieldErrors).toEqual({
+      area_acres: 'area_acres: Input should be greater than 0',
+    })
+  })
 })
 
 describe('mock backend follows the demo rules', () => {
@@ -105,6 +120,32 @@ describe('mock backend follows the demo rules', () => {
   it('rejects a payment larger than the balance', async () => {
     const res = await call('POST', '/payments', { invoice_id: 'INV-3301', amount_paise: 999999999 })
     expect(res.status).toBe(422)
+  })
+})
+
+describe('voice and missed-call intake in mock mode', () => {
+  const call = (method, path, body) => mockFetch(method, path, body)
+  beforeEach(() => {
+    setMockLatency(0)
+    resetMockStore(new Date('2026-12-19T07:30:00Z'))
+  })
+
+  it('normalizes a voice booking and makes it available in the office inbox after save', async () => {
+    const voice = await call('POST', '/ai/voice-booking', {})
+    expect(voice.status).toBe(200)
+    expect(voice.body.draft.farmer_id).toBeTruthy()
+    const saved = await call('POST', '/bookings', { ...voice.body.draft, draft_ref: 'VOICE-TEST', source: 'VOICE_NOTE' })
+    expect(saved.status).toBe(201)
+    const inbox = await call('GET', '/bookings/drafts')
+    expect(inbox.body.some((draft) => draft.id === saved.body.id)).toBe(true)
+  })
+
+  it('keeps missed-call callbacks in the open office queue until handled', async () => {
+    const created = await call('POST', '/callbacks', { phone: '+919876543210', client_event_id: 'callback-test-1' })
+    expect(created.status).toBe(201)
+    expect((await call('GET', '/callbacks')).body).toHaveLength(1)
+    await call('POST', `/callbacks/${created.body.id}/done`)
+    expect((await call('GET', '/callbacks')).body).toHaveLength(0)
   })
 })
 

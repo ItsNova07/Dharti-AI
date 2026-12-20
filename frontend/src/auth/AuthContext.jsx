@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { Navigate, useLocation } from 'react-router-dom'
-import { can, restoreSession, ROLES, signIn as authSignIn, signOut as authSignOut } from '../services/auth.js'
+import { can, refreshSession, restoreSession, ROLES, signIn as authSignIn, signOut as authSignOut } from '../services/auth.js'
 
 const AuthContext = createContext(null)
 
@@ -12,30 +12,47 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     if (!session?.expires_at) return
     const expiresAt = session.expires_at * 1000
-    const checkExpiry = () => {
-      if (Date.now() >= expiresAt) {
+    const refreshable = Boolean(session.refresh_token)
+    const delay = refreshable ? Math.max(0, expiresAt - Date.now() - 60_000) : Math.max(0, expiresAt - Date.now())
+    let active = true
+    let timer
+    const renew = async () => {
+      if (refreshable) {
+        const next = await refreshSession()
+        if (!active) return
+        if (next === undefined) {
+          timer = window.setTimeout(renew, 30_000)
+          return
+        }
+        if (next) setSession(next)
+        else { authSignOut(); setSession(null) }
+      } else if (Date.now() >= expiresAt) {
         authSignOut()
         setSession(null)
       }
     }
-    const timer = window.setTimeout(checkExpiry, Math.max(0, expiresAt - Date.now()))
-    document.addEventListener('visibilitychange', checkExpiry)
-    return () => {
-      window.clearTimeout(timer)
-      document.removeEventListener('visibilitychange', checkExpiry)
-    }
+    timer = window.setTimeout(renew, delay)
+    return () => { active = false; window.clearTimeout(timer) }
   }, [session])
     
   useEffect(() => {
+    const onRefresh = (event) => setSession(event.detail)
+    window.addEventListener('krishora:refresh', onRefresh)
     const onStorage = (e) => {
-      if (e.key === 'krishora.session' && !e.newValue) {
+      if (e.key !== 'krishora.session') return
+      if (e.newValue) {
+        setSession(restoreSession())
+      } else {
         authSignOut()
         setSignedOut(true)
         setSession(null)
       }
     }
     window.addEventListener('storage', onStorage)
-    return () => window.removeEventListener('storage', onStorage)
+    return () => {
+      window.removeEventListener('storage', onStorage)
+      window.removeEventListener('krishora:refresh', onRefresh)
+    }
   }, [])
 
   const signIn = useCallback(async (email, password) => {

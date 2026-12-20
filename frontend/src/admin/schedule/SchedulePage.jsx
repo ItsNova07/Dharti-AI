@@ -10,7 +10,7 @@ import { useToast } from '../../components/Toast.jsx'
 import { useAuth } from '../../auth/AuthContext.jsx'
 import { useReorderAnimation } from '../../hooks/useReorderAnimation.js'
 import { useResource } from '../../hooks/useResource.js'
-import { api } from '../../services/api.js'
+import { api, USE_MOCKS } from '../../services/api.js'
 import { serviceLabel } from '../../services/catalog.js'
 import { formatAcres, formatDateTime, formatRelative } from '../../services/format.js'
 import { useAdmin } from '../AdminContext.jsx'
@@ -115,14 +115,17 @@ function ApprovedItem({ item }) {
           Open job
         </Link>
       </p>
-      <figure className="mt-3">
+      {item.sms_preview && (
+        <figure className="mt-3">
         <figcaption className="mb-1.5 flex items-center gap-1.5 text-[0.75rem] text-ink-soft">
           <MessageSquareText className="size-3.5" aria-hidden /> Simulated SMS to {item.farmer_name}
         </figcaption>
         <p lang="hi" className="max-w-[46ch] rounded-2xl rounded-tl-md bg-surface px-3.5 py-2.5 text-[0.9375rem] leading-relaxed ring-1 ring-line">
           {item.sms_preview}
         </p>
-      </figure>
+        </figure>
+      )}
+      <p className="mt-2 text-[0.8125rem] text-ink-soft">Reservation {item.schedule_id ?? item.id} confirmed. The booking ID is also the job ID.</p>
     </li>
   )
 }
@@ -141,7 +144,7 @@ export default function SchedulePage() {
   const rowRef = useReorderAnimation()
 
   const canApprove = can('approve_slot')
-  const canReorder = can('change_priority')
+  const canReorder = USE_MOCKS && can('change_priority')
   const list = queue.data ?? EMPTY
   const visible = useMemo(
     () => list.filter((b) => matchesSearch(query, [b.farmer_name, b.id, b.village, serviceLabel(b.service)])),
@@ -153,7 +156,7 @@ export default function SchedulePage() {
   async function propose(booking) {
     patch(booking.id, { loading: true, message: null })
     try {
-      const proposal = await api.generateSchedule(booking.id)
+      const proposal = await api.generateSchedule(booking)
       patch(booking.id, { proposal, state: 'ready', loading: false })
     } catch (err) {
       patch(booking.id, { proposal: null, loading: false, message: err.message })
@@ -164,11 +167,22 @@ export default function SchedulePage() {
     const { proposal } = proposals[booking.id]
     patch(booking.id, { state: 'approving' })
     try {
-      const result = await api.confirmSchedule({ proposal_id: proposal.proposal_id, booking_id: booking.id, approved_by: user.name })
-      setApproved((items) => [{ ...result, farmer_name: booking.farmer_name, operator_name: proposal.operator_name }, ...items])
+      let result
+      try {
+        result = await api.confirmSchedule({ ...proposal, approved_by: user.name })
+      } catch (error) {
+        if (error.code !== 'PRIORITY_REASON_REQUIRED') throw error
+        const reason = window.prompt(`${error.message}\n\nExplain why this booking should go ahead first:`)
+        if (!reason?.trim()) {
+          patch(booking.id, { state: 'ready' })
+          return
+        }
+        result = await api.confirmSchedule({ ...proposal, priority_reason: reason.trim(), approved_by: user.name })
+      }
+      setApproved((items) => [{ ...result, schedule_id: result.id ?? result.schedule_id, job_id: result.job_id ?? result.booking_id, farmer_name: booking.farmer_name, operator_name: proposal.operator_name }, ...items])
       setProposals((p) => without(p, booking.id))
       queue.setData((items) => items.filter((b) => b.id !== booking.id))
-      toast.show({ tone: 'success', title: 'Slot approved', body: `${booking.id} is scheduled. The farmer's SMS is ready below.` })
+      toast.show({ tone: 'success', title: 'Slot approved', body: `${booking.id} is now scheduled.` })
       queue.reload({ quiet: true })
       fleet.reload({ quiet: true })
       refreshCounts()

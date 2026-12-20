@@ -40,7 +40,10 @@ export default function FarmerSimulator() {
     })}>Simulate missed call</button>
     <section><h2>Hindi voice booking</h2><input type="file" accept="audio/*" onChange={e => setAudio(e.target.files?.[0])}/>
       <button disabled={!audio || busy} onClick={() => run(async () => {
-        setVoiceResult(await api.voiceBooking(audio)); setNotice('Voice draft received for office review.')
+        const result = await api.voiceBooking(audio)
+        const saved = await api.createBooking({ ...result.draft, draft_ref: `VOICE-${Date.now().toString(36).toUpperCase()}`, source: 'VOICE_NOTE' })
+        setVoiceResult({ ...result, saved_booking_id: saved.id })
+        setNotice(`Voice request saved for office review as ${saved.id}.`)
       })}>Read voice message</button>
       {voiceResult && <pre>{JSON.stringify(voiceResult, null, 2)}</pre>}
     </section>

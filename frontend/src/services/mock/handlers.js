@@ -4,8 +4,10 @@
 // proposals, and payments that are safe to retry via client_event_id.
 
 import { createFixtures, DASHBOARD_SERIES, VILLAGE_TRAVEL_MINUTES } from './fixtures.js'
+import { toLocalInputValue } from '../format.js'
 import { SERVICES } from '../catalog.js'
 
+const demoPhone = (farmer) => farmer.phone ?? '900000' + farmer.phone_last4
 let store = createFixtures()
 let latency = [280, 620]
 
@@ -156,7 +158,46 @@ function smsFor(booking, proposal) {
 const routes = [
   ['GET', /^\/health$/, () => ok({ status: 'ok', mode: 'mock' })],
 
-  ['GET', /^\/farmers$/, () => ok(clone(store.farmers))],
+  ['GET', /^\/farmers$/, () => ok(store.farmers.map((farmer) => ({
+    ...clone(farmer), id: farmer.farmer_id, phone: demoPhone(farmer),
+  })))],
+  ['GET', /^\/sms$/, () => ok(clone(store.messages ?? []))],
+  ['POST', /^\/farmer-confirmations$/, (_, body) => {
+    const job = store.jobs.find((row) => row.job_id === body.job_id && row.farmer_id === body.farmer_id)
+    if (!job || job.status !== 'AWAITING_CONFIRMATION') return fail(409, 'No pending job matches.')
+    job.status = 'COMPLETED'
+    job.timeline.push({ status: job.status, at: new Date().toISOString() })
+    return ok(clone(job))
+  }],
+
+  ['POST', /^\/ai\/voice-booking$/, () => {
+    const farmer = store.farmers[0]
+    const field = farmer?.fields?.[0]
+    const draft = {
+      farmer_id: farmer?.farmer_id ?? null, field_id: field?.field_id ?? null,
+      village: farmer?.village ?? null, service: 'TRACTOR_ROTAVATOR',
+      area_acres: field?.area_acres ?? null,
+      requested_start: new Date(Date.now() + 86400000).toISOString(),
+      missing_fields: [],
+    }
+    return ok({ draft, transcript: 'Mock Hindi voice booking for demonstration.', heard: { farmer: farmer?.name ?? null, service: 'TRACTOR_ROTAVATOR' } })
+  }],
+
+  ['POST', /^\/callbacks$/, (_, body = {}) => {
+    store.callbacks ??= []
+    const existing = store.callbacks.find((item) => item.client_event_id === body.client_event_id)
+    if (existing) return ok(clone(existing), 200)
+    const task = { id: `CB-${store.callbacks.length + 1}`, phone: body.phone, client_event_id: body.client_event_id, status: 'OPEN', farmer_ids: store.farmers.filter((farmer) => demoPhone(farmer) === body.phone).map((farmer) => farmer.farmer_id), created_at: new Date().toISOString() }
+    store.callbacks.push(task)
+    return ok(clone(task), 201)
+  }],
+  ['GET', /^\/callbacks$/, () => ok(clone((store.callbacks ?? []).filter((item) => item.status === 'OPEN')))],
+  ['POST', /^\/callbacks\/([\w-]+)\/done$/, ([id]) => {
+    const task = (store.callbacks ?? []).find((item) => item.id === id)
+    if (!task) return fail(404, 'Callback not found.')
+    task.status = 'DONE'
+    return ok(clone(task))
+  }],
 
   ['GET', /^\/bookings\/drafts$/, () =>
     ok(store.drafts.filter((d) => d.status === 'PENDING_VERIFICATION').map((d) => clone(withFarmer(d))))],
@@ -175,7 +216,7 @@ const routes = [
     const booking = { ...pick(body), id, status: 'PENDING_VERIFICATION', created_at: new Date().toISOString() }
     if (draft) Object.assign(draft, pick(body), { id })
     else if (body.draft_ref) {
-      store.drafts.push({ ...booking, draft_ref: body.draft_ref, source: 'WALK_IN', received_at: booking.created_at, missing_fields: [] })
+      store.drafts.push({ ...booking, draft_ref: body.draft_ref, source: body.source ?? 'WALK_IN', received_at: booking.created_at, missing_fields: body.missing_fields ?? [] })
     }
     store.bookings.push(booking)
     return ok(clone(withFarmer(booking)), 201)
@@ -281,6 +322,9 @@ const routes = [
       timeline: [{ status: 'SCHEDULED', at: new Date().toISOString() }],
     }
     store.jobs.unshift(job)
+    const farmer = store.farmers.find((row) => row.farmer_id === booking.farmer_id)
+    store.messages ??= []
+    store.messages.push({ id: job.job_id, phone: demoPhone(farmer), body: smsFor(booking, proposal), created_at: new Date().toISOString() })
     return ok({
       schedule_id: `S-${proposal.proposal_id.slice(3)}`, booking_id: booking.id, job_id: job.job_id, status: 'SCHEDULED',
       approved_by: body.approved_by ?? 'Admin', sms_preview: smsFor(booking, proposal), sms_simulated: true,
@@ -334,7 +378,7 @@ const routes = [
         queued: store.bookings.filter((b) => b.status === 'QUEUED').length,
         in_field: store.jobs.filter((j) => j.status === 'IN_PROGRESS').length,
         awaiting_confirmation: store.jobs.filter((j) => j.status === 'AWAITING_CONFIRMATION').length,
-        scheduled_today: store.jobs.filter((j) => j.status === 'SCHEDULED').length,
+        scheduled_today: store.jobs.filter((j) => j.status === 'SCHEDULED' && toLocalInputValue(j.scheduled_start).slice(0, 10) === toLocalInputValue(new Date()).slice(0, 10)).length,
       },
       series: clone(series),
       village_dues: Object.values(villages).sort((a, b) => b.outstanding_paise - a.outstanding_paise),

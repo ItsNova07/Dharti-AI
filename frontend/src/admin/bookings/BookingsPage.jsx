@@ -26,7 +26,6 @@ const blankDraft = () => ({
   requested_start: null,
   status: 'PENDING_VERIFICATION',
   missing_fields: [],
-  notes: '',
 })
 
 export default function BookingsPage() {
@@ -34,6 +33,7 @@ export default function BookingsPage() {
   const navigate = useNavigate()
   const drafts = useResource((signal) => api.listDrafts({ signal }), [])
   const farmers = useResource((signal) => api.listFarmers({ signal }), [])
+  const callbacks = useResource((signal) => api.listCallbacks({ signal }), [])
   const [verifiedRefs, setVerifiedRefs] = useState({})
   const [query, setQuery] = useState('')
 
@@ -65,13 +65,24 @@ export default function BookingsPage() {
     navigate(remaining.length ? `/admin/bookings/${remaining[0].draft_ref}` : '/admin/bookings')
   }, [list, draftRef, verifiedRefs, drafts, navigate])
 
-  const addBooking = () => {
-    const draft = blankDraft()
+  const addBooking = (seed = {}) => {
+    const draft = { ...blankDraft(), ...seed }
     drafts.setData((all) => [draft, ...(all ?? [])])
     navigate(`/admin/bookings/${draft.draft_ref}`)
   }
 
   const waiting = list.filter((d) => !verifiedRefs[d.draft_ref]).length
+
+  function startCallback(callback) {
+    const farmer = callback.farmer_ids?.length === 1 ? farmers.data?.find((item) => item.farmer_id === callback.farmer_ids[0]) : null
+    const draft = { source: 'MISSED_CALL', caller_phone_last4: callback.phone.slice(-4), ...(farmer ? { farmer_id: farmer.farmer_id, village: farmer.village, field_id: farmer.fields.length === 1 ? farmer.fields[0].field_id : '' } : {}) }
+    addBooking(draft)
+  }
+
+  async function closeCallback(id) {
+    try { await api.finishCallback(id); await callbacks.reload({ quiet: true }) }
+    catch (error) { window.alert(error.message) }
+  }
 
   return (
     <>
@@ -85,13 +96,30 @@ export default function BookingsPage() {
               : 'Every request has been checked.'
         }
         actions={
-          <Button variant="outline" icon={Plus} onClick={addBooking} disabled={!farmers.data}>
+          <Button variant="outline" icon={Plus} onClick={() => addBooking()} disabled={!farmers.data}>
             New booking
           </Button>
         }
       />
 
       {drafts.error ? <ErrorState error={drafts.error} onRetry={drafts.reload} /> : null}
+
+      {callbacks.data?.length ? (
+        <section className="mb-4 rounded-[var(--radius-panel)] bg-surface p-4 ring-1 ring-line">
+          <h2 className="mb-2 font-semibold">Missed-call callbacks</h2>
+          <ul className="flex flex-col gap-2">
+            {callbacks.data.map((callback) => (
+              <li key={callback.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-line py-2 last:border-0">
+                <span className="text-[0.875rem]">{callback.phone} · {callback.farmer_ids.length ? `${callback.farmer_ids.length} matching farmer${callback.farmer_ids.length === 1 ? '' : 's'}` : 'No farmer matched'}</span>
+                <span className="flex gap-2">
+                  <Button size="sm" variant="outline" onClick={() => startCallback(callback)}>Start booking</Button>
+                  <Button size="sm" variant="ghost" onClick={() => closeCallback(callback.id)}>Mark handled</Button>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       {!drafts.error ? (
         <div className="grid items-start gap-5 lg:grid-cols-[20.5rem_minmax(0,1fr)]">
@@ -104,7 +132,7 @@ export default function BookingsPage() {
                 icon={Inbox}
                 title="No requests waiting"
                 body="New voice notes and missed-call callbacks appear here as drafts. You can also add a booking taken at the counter."
-                action={<Button icon={Plus} onClick={addBooking}>New booking</Button>}
+                action={<Button icon={Plus} onClick={() => addBooking()}>New booking</Button>}
               />
             ) : (
               visible.length || drafts.loading ? (

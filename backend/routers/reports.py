@@ -11,8 +11,8 @@ from auth import OfficeUser
 from clock import IST, day_bounds
 from database import Db
 from errors import ApiError
-from models import Booking, Invoice, JobRecord, Operator, Payment
-from models.enums import BookingStatus
+from models import Booking, Invoice, JobRecord, Operator, Payment, Reservation
+from models.enums import BookingStatus, ReservationStatus
 from schemas.billing import DashboardOut, PayrollOut, PayrollRow, VillageDue
 from services.billing import dues_query, to_paise
 
@@ -81,7 +81,20 @@ def dashboard(
             select(Booking.status, func.count(Booking.id)).group_by(Booking.status)
         ).all()
     )
+    today = clock.now().astimezone(IST).date()
+    midnight, tomorrow = day_bounds(today)
+    scheduled_today = db.scalar(
+        select(func.count(Reservation.id))
+        .join(Booking, Booking.id == Reservation.booking_id)
+        .where(
+            Booking.status == BookingStatus.SCHEDULED,
+            Reservation.status == ReservationStatus.ACTIVE,
+            Reservation.starts_at >= midnight,
+            Reservation.starts_at < tomorrow,
+        )
+    )
     return DashboardOut(
+        scheduled_today=scheduled_today,
         period=period,
         first_day=first,
         last_day=last,

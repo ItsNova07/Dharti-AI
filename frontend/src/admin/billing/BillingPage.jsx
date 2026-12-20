@@ -48,7 +48,7 @@ function PaymentForm({ invoice, onPaid }) {
     setSaving(true)
     setError(null)
     try {
-      const updated = await api.recordPayment({ invoice_id: invoice.invoice_id, amount_paise: paise, mode, client_event_id: eventId.current })
+      const updated = await api.recordPayment({ invoice_id: invoice.invoice_id, amount_paise: paise, mode, client_event_id: eventId.current }, invoice)
       eventId.current = newClientEventId()
       toast.show({
         tone: 'success',

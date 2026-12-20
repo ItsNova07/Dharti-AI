@@ -1,8 +1,6 @@
 import React, { useState } from 'react'
-import { api } from '../services/api.js'
+import { api, newClientEventId } from '../services/api.js'
 import { useResource } from '../hooks/useResource.js'
-import { useAuth } from '../auth/AuthContext.jsx'
-import { newClientEventId } from '../services/api.js'
 import './operator.css'
 import PhotoReader from './PhotoReader.jsx'
 
@@ -20,7 +18,7 @@ const actions = {
 }
 
 export default function FieldOperations({ office = false }) {
-  const [action, setAction] = useState('fuel')
+  const [action, setAction] = useState(office ? 'service' : 'fuel')
   const [values, setValues] = useState({})
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
@@ -67,7 +65,7 @@ export default function FieldOperations({ office = false }) {
   return <section className="work-panel">
     <h1>Field operations</h1>
     <label>Operation <select value={action} onChange={e => { setAction(e.target.value); setValues({}); setNotice(''); setEventId(newClientEventId()) }}>
-      {Object.entries(actions).filter(([, a]) => office || !a.office).map(([key, a]) => <option key={key} value={key}>{a.label}</option>)}
+      {Object.entries(actions).filter(([, a]) => office ? Boolean(a.office) : !a.office).map(([key, a]) => <option key={key} value={key}>{a.label}</option>)}
     </select></label>
     {action === 'fuel' && <section>
       <PhotoReader kind="receipt" onAccept={f => setValues(v => ({ ...v,

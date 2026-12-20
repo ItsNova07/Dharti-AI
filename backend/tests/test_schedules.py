@@ -275,3 +275,13 @@ def test_cancelling_frees_the_slot(staff, queued):
 def test_past_day_is_refused(staff):
     response = staff.post("/api/scheduling/generate", json={"day": "2027-01-05"})
     assert error(response) == (422, "DAY_IN_PAST")
+
+
+def test_dashboard_counts_only_today_in_india(staff, queued, monkeypatch):
+    import clock
+
+    queued()
+    assert confirm(staff, generate(staff)["proposals"][0]).status_code == 201
+    assert staff.get("/api/reports/dashboard").json()["scheduled_today"] == 0
+    monkeypatch.setattr(clock, "now", lambda: datetime(2027, 1, 7, 0, 1, tzinfo=IST))
+    assert staff.get("/api/reports/dashboard").json()["scheduled_today"] == 1

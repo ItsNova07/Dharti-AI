@@ -4,6 +4,8 @@ All routes start with `/api`. Swagger at `/docs` has every field. This page cove
 
 ## Conventions
 
+The frontend API client adapts backend response DTOs into the display shapes used by the existing screens. It does not ask the backend to accept UI-only names such as `farmer_name`, `invoice_id` or `machine_names` in write requests. Backend request schemas remain authoritative.
+
 - IDs are strings. A **job ID is the booking ID**.
 - Money is integer paise. Durations are minutes. Land is acres.
 - Send timestamps with an offset. Responses use `+05:30`.
@@ -46,7 +48,7 @@ Every error has the same shape:
 | `POST /bookings`, `GET /bookings?status=`, `GET /bookings/{id}` | Office | |
 | `PATCH /bookings/{id}` | Office | Save changes to a draft. Null clears a detail |
 | `GET /bookings/{id}/events` | Office | Who did what, and why |
-| `POST /bookings/{id}/verify` | Office | Send only corrected or confirmed fields |
+| `POST /bookings/{id}/verify` | Office | Send only corrected or confirmed fields; verifier is derived from the authenticated user |
 | `POST /bookings/{id}/cancel` | Office | Needs `reason`. Frees the slot |
 | `POST /scheduling/generate` | Office | `{"day": "2027-01-07"}` |
 | `POST /scheduling/recover` | Office | Same, only for `RESCHEDULE_REQUIRED` |
@@ -57,7 +59,7 @@ Every error has the same shape:
 | `GET /jobs` | Office | Confirmed slots, with the operator's readings once they arrive |
 | `GET /invoices`, `GET /invoices/{id}`, `POST /payments` | Office | `savings_message` is null without a discount |
 | `GET /khata?village=`, `GET /khata/{farmer_id}` | Office | Dues, and one farmer's ledger |
-| `GET /reports/dashboard?period=&day=` | Office | `day`, `week` or `season` |
+| `GET /reports/dashboard?period=&day=` | Office | `day`, `week` or `season`; returns aggregate totals, not a historical time series |
 | `GET /payroll?first_day=&last_day=` | Office | |
 | `/member3/*` | Office | Member 3's routes as written |
 
@@ -120,3 +122,14 @@ Add your routers in `main.py`. Tables are ready in `models/`.
 | `IN_PROGRESS` | `AWAITING_CONFIRMATION` | Member 4 |
 | `AWAITING_CONFIRMATION` | `COMPLETED` | Member 4 |
 | Any before `IN_PROGRESS` | `CANCELLED` | Cancel |
+
+## Frontend integration notes
+
+- The office booking inbox is built from `GET /bookings?status=PENDING_VERIFICATION`; there is no separate `/bookings/drafts` backend route.
+- Farmer and field identifiers are `id` in backend DTOs. The frontend adapter exposes `farmer_id` and `field_id` to the existing form controls.
+- Voice booking uses `POST /ai/voice-booking`, then the simulator saves the returned `draft` with `POST /bookings`.
+- Schedule generation is day-based and returns `proposals[]` plus `deferred[]`. The browser selects the proposal matching the booking and confirms the complete allocation.
+- The backend does not currently implement `POST /bookings/{id}/priority`; the real-backend UI hides queue reordering. The mock demo retains its sample-only priority feature.
+- Invoice and job display names are joined by the frontend adapter from the backend reference endpoints. Payment writes use `method`, and the nested `PaymentResult` is converted to the invoice view model.
+- Booking creation accepts an optional source (WALK_IN, MISSED_CALL or VOICE_NOTE). The creation event preserves it. Older records default to WALK_IN.
+- The simulator requires office access for shared records. Dashboard scheduled_today counts active scheduled reservations starting on the current India calendar day.

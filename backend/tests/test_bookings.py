@@ -250,3 +250,11 @@ def test_missing_openai_key_is_explained(staff):
     response = staff.post("/api/ai/text-booking", json={"text": "ट्रैक्टर चाहिए"})
     assert response.status_code == 503
     assert "OPENAI_API_KEY" in response.json()["error"]["message"]
+
+
+def test_voice_source_survives_inbox_and_detail(staff):
+    created = staff.post("/api/bookings", json=DRAFT | {"source": "VOICE_NOTE"}).json()
+    assert created["source"] == "VOICE_NOTE"
+    inbox = staff.get("/api/bookings?status=PENDING_VERIFICATION").json()
+    assert next(row for row in inbox if row["id"] == created["id"])["source"] == "VOICE_NOTE"
+    assert staff.get("/api/bookings/" + created["id"]).json()["source"] == "VOICE_NOTE"

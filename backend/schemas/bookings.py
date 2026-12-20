@@ -47,6 +47,10 @@ class BookingDraft(BookingDetails):
     missing_fields: list[DetailName] = Field(default_factory=list)
 
 
+class CreateBooking(BookingDraft):
+    source: Literal["WALK_IN", "MISSED_CALL", "VOICE_NOTE"] = "WALK_IN"
+
+
 class VerifyBooking(BookingDetails):
     """Send only corrected or confirmed fields. Sending one clears its flag."""
 
@@ -60,6 +64,7 @@ class CancelBooking(In):
 
 
 class BookingOut(Out):
+    source: str = "WALK_IN"
     id: str
     farmer_id: str | None
     field_id: str | None

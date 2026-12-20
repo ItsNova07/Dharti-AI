@@ -2,12 +2,10 @@
 from datetime import date
 
 from fastapi import APIRouter
-from pydantic import BaseModel
-
 import clock
 from auth import CurrentOperator
 from database import Db
-from models import Booking, Field
+from models import Attachment, Booking, Farmer, Field, Machine
 from schemas.billing import JobOut
 from services.field_jobs import assigned_jobs
 
@@ -19,6 +17,9 @@ class FieldJobOut(JobOut):
     field_name: str | None = None
     field_lat: float | None = None
     field_lon: float | None = None
+    farmer_name: str | None = None
+    machine_name: str | None = None
+    attachment_name: str | None = None
     report_submitted: bool = False
 
 
@@ -30,9 +31,14 @@ def today_jobs(db: Db, operator: CurrentOperator, day: date | None = None) -> li
     for job in jobs:
         booking = db.get(Booking, job.job_id)
         field = db.get(Field, booking.field_id) if booking.field_id else None
+        farmer = db.get(Farmer, booking.farmer_id)
+        machine = db.get(Machine, job.machine_id)
+        attachment = db.get(Attachment, job.attachment_id) if job.attachment_id else None
         result.append(FieldJobOut(**job.model_dump(), field_id=field.id if field else None,
             field_name=field.name if field else None, field_lat=field.lat if field else None,
-            field_lon=field.lon if field else None,
+            field_lon=field.lon if field else None, farmer_name=farmer.name if farmer else None,
+            machine_name=machine.name if machine else None,
+            attachment_name=attachment.name if attachment else None,
             report_submitted=db.get(FieldReport, job.job_id) is not None))
     return result
 

@@ -50,9 +50,9 @@ export default function App() {
       </Route>
 
       {/* Member 4: field operations. Replace these entry components; keep the paths.
-          The simulator stands in for farmers' phones, so it needs no sign-in. */}
-      <Route path="/operator/*" element={<RequireRole roles={['operator', 'admin']}>{page(OperatorApp, 'operator')}</RequireRole>} />
-      <Route path="/simulator/*" element={page(SimulatorApp, 'simulator')} />
+          Simulated phone events access office records. */}
+      <Route path="/operator/*" element={<RequireRole roles={['operator']}>{page(OperatorApp, 'operator')}</RequireRole>} />
+      <Route path="/simulator/*" element={<RequireRole roles={['staff', 'admin']}>{page(SimulatorApp, 'simulator')}</RequireRole>} />
 
       <Route path="*" element={<Navigate to="/admin" replace />} />
     </Routes>

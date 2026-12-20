@@ -137,6 +137,7 @@ class VillageDue(Out):
 
 
 class DashboardOut(Out):
+    scheduled_today: int
     period: str
     first_day: date
     last_day: date

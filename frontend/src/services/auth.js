@@ -6,7 +6,7 @@
 // publishable key. The user's role is read from app_metadata.role, which
 // Member 2 sets on the server (users can't change app_metadata themselves).
 
-import { ApiError, setAuthToken, USE_MOCKS } from './api.js'
+import { ApiError, setAuthToken, setAuthRefreshHandler, USE_MOCKS } from './api.js'
 
 const env = import.meta.env ?? {}
 const SUPABASE_URL = (env.VITE_SUPABASE_URL || '').replace(/\/$/, '')
@@ -66,7 +66,7 @@ function persist(session) {
 export function restoreSession() {
   try {
     const session = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null')
-    if (!session || (session.expires_at && session.expires_at * 1000 < Date.now())) return null
+    if (!session || (session.expires_at && session.expires_at * 1000 < Date.now() && !session.refresh_token)) return null
     const role = normalizeRole(session.user?.role)
     if (!role) return null
     session.user.role = role
@@ -143,10 +143,60 @@ async function supabaseSignIn(email, password) {
   }
   return {
     access_token: body.access_token,
+    refresh_token: body.refresh_token,
     expires_at: body.expires_at,
     user: { email: body.user.email, name: body.user.user_metadata?.name ?? body.user.email, role },
   }
 }
+
+let pendingRefresh = null
+
+export function refreshSession() {
+  if (!pendingRefresh) {
+    pendingRefresh = renewSession().finally(() => { pendingRefresh = null })
+  }
+  return pendingRefresh
+}
+
+async function renewSession() {
+  if (USE_MOCKS || !SUPABASE_URL || !SUPABASE_KEY) return null
+  let current
+  try { current = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null') } catch { return null }
+  if (!current?.refresh_token) return null
+  let response
+  try {
+    response = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
+      method: 'POST',
+      headers: { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refresh_token: current.refresh_token }),
+    })
+  } catch {
+    // A transient outage must not sign an offline operator out.
+    return undefined
+  }
+  if (response.status >= 500 || response.status === 429) return undefined
+  const body = await response.json().catch(() => ({}))
+  try {
+    const latest = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null')
+    if (latest?.refresh_token !== current.refresh_token) return undefined
+  } catch { return null }
+  if (!response.ok || !body.access_token) return null
+  const role = normalizeRole(body.user?.app_metadata?.role)
+  if (!role) return null
+  const user = {
+    email: body.user?.email ?? current.user.email,
+    name: body.user?.user_metadata?.name ?? current.user.name,
+    role,
+  }
+  user.initials = initialsOf(user.name)
+  const next = { access_token: body.access_token, refresh_token: body.refresh_token, expires_at: body.expires_at, user }
+  setAuthToken(next.access_token, true)
+  persist(next)
+  window.dispatchEvent(new CustomEvent('krishora:refresh', { detail: next }))
+  return next
+}
+
+setAuthRefreshHandler(async () => (await refreshSession())?.access_token ?? null)
 
 export async function signIn(email, password) {
   const session = USE_MOCKS ? await mockSignIn(email, password) : await supabaseSignIn(email, password)

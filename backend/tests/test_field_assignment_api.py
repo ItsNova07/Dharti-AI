@@ -11,5 +11,7 @@ def test_operator_assignments_follow_confirmed_schedule(staff, operator, queued)
     [job] = response.json()
     assert job["job_id"] == booking_id
     assert job["operator_id"] == proposal["operator_id"]
+    assert job["farmer_name"]
+    assert job["machine_name"]
     assert job["worked_acres"] is None
     assert operator.get("/api/jobs/today", params={"day": "2027-01-08"}).json() == []

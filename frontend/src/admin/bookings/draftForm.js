@@ -4,18 +4,18 @@
 import { SERVICES } from '../../services/catalog.js'
 import { fromLocalInputValue, toLocalInputValue } from '../../services/format.js'
 
-export const REQUIRED = ['farmer_id', 'field_id', 'service', 'area_acres', 'requested_start']
+export const REQUIRED = ['farmer_id', 'field_id', 'village', 'service', 'area_acres', 'requested_start']
 
 /** API draft -> values the inputs hold (strings). */
 export function toFormValues(draft) {
   return {
     farmer_id: draft.farmer_id ?? '',
     field_id: draft.field_id ?? '',
+    notes: draft.notes ?? '',
     village: draft.village ?? '',
     service: draft.service ?? '',
     area_acres: draft.area_acres == null ? '' : String(draft.area_acres),
     requested_start: toLocalInputValue(draft.requested_start),
-    notes: draft.notes ?? '',
   }
 }
 
@@ -25,11 +25,11 @@ export function toPayload(values, draftRef) {
     ...(draftRef && { draft_ref: draftRef }),
     farmer_id: values.farmer_id || null,
     field_id: values.field_id || null,
+    ...(values.notes !== undefined && { notes: values.notes.trim() }),
     village: values.village.trim() || null,
     service: values.service || null,
     area_acres: values.area_acres === '' ? null : Number(values.area_acres),
     requested_start: fromLocalInputValue(values.requested_start),
-    notes: values.notes.trim(),
   }
 }
 

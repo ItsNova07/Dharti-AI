@@ -78,9 +78,9 @@ function Sidebar({ counts, user, onSignOut }) {
       <div className="mt-auto flex flex-col gap-4">
         <div className="px-2">
           <p className="mb-1.5 text-[0.75rem] text-ink-faint">Other screens</p>
-          {user.role === 'admin' && <a href="/operator" className="flex h-8 items-center gap-2 text-[0.8125rem] text-ink-soft hover:text-ink">
-            <Tractor className="size-3.5" strokeWidth={1.6} aria-hidden /> Operator app
-          </a>}
+          <a href="/admin/field-operations" className="flex h-8 items-center gap-2 text-[0.8125rem] text-ink-soft hover:text-ink">
+            <Tractor className="size-3.5" strokeWidth={1.6} aria-hidden /> Operator reports
+          </a>
           <a href="/simulator" className="flex h-8 items-center gap-2 text-[0.8125rem] text-ink-soft hover:text-ink">
             <Smartphone className="size-3.5" strokeWidth={1.6} aria-hidden /> Farmer phone simulator
           </a>
@@ -157,8 +157,7 @@ export default function AdminLayout() {
 
   const refreshCounts = useCallback(async () => {
     try {
-      const report = await api.dashboard('day')
-      setCounts(report.counts)
+      setCounts(await api.counts())
     } catch {
       // Nav badges are a convenience; pages show their own errors.
     }
